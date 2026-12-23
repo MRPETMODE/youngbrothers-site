@@ -106,17 +106,33 @@
   const synth = window.speechSynthesis;
   let speaking = false;
   const speakable = (t) => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#`>]/g, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '');
-  function speak(text) {
-    if (!speaking || !synth) return;
+  const SPEAK_URL = API_URL.replace(/\/chat$/, '/speak');
+  let cloneOk = true, audio = null, speakId = 0;
+  function browserSpeak(text) {
+    if (!synth) return;
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(speakable(text)); u.lang = 'en-GB'; u.rate = 1.02;
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 1.02;
     const v = synth.getVoices().find((x) => /en-GB/i.test(x.lang)); if (v) u.voice = v;
     synth.speak(u);
+  }
+  function stopSpeech() { speakId++; if (synth) synth.cancel(); if (audio) { audio.pause(); audio = null; } }
+  async function speak(text) {
+    if (!speaking) return;
+    stopSpeech(); const id = speakId; const clean = speakable(text);
+    if (!cloneOk) return browserSpeak(clean);
+    try {
+      const r = await fetch(SPEAK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: clean }) });
+      if (!r.ok) { if (r.status === 503) cloneOk = false; throw new Error('voice ' + r.status); }
+      const url = URL.createObjectURL(await r.blob());
+      if (id !== speakId || !speaking) return;
+      audio = new Audio(url); audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+    } catch (e) { if (id === speakId && speaking) browserSpeak(clean); }
   }
   speakBtn.addEventListener('click', () => {
     if (!synth) { say('sys', 'Your browser cannot read replies aloud.'); return; }
     speaking = !speaking; speakBtn.textContent = speaking ? 'Voice: on' : 'Voice: off'; speakBtn.setAttribute('aria-pressed', String(speaking));
-    if (!speaking) synth.cancel();
+    if (!speaking) stopSpeech();
   });
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
@@ -125,7 +141,7 @@
     if (rec) { rec.stop(); return; }
     rec = new Rec(); rec.lang = 'en-GB'; rec.interimResults = false; rec.maxAlternatives = 1;
     mic.classList.add('on'); mic.textContent = 'Listening';
-    if (synth) synth.cancel();
+    stopSpeech();
     rec.onresult = (e) => { const t = e.results[0][0].transcript; speaking = true; speakBtn.textContent = 'Voice: on'; speakBtn.setAttribute('aria-pressed', 'true'); submit(t); };
     rec.onerror = () => { say('sys', 'I could not hear that. You can type instead.'); };
     rec.onend = () => { rec = null; mic.classList.remove('on'); mic.textContent = 'Mic'; };
@@ -182,7 +198,7 @@
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(input.value); });
   const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } input.focus(); };
-  const close = () => { panel.classList.remove('open'); btn.style.display = ''; if (synth) synth.cancel(); };
+  const close = () => { panel.classList.remove('open'); btn.style.display = ''; stopSpeech(); };
   btn.addEventListener('click', open);
   closeBtn.addEventListener('click', close);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel.classList.contains('open')) close(); });

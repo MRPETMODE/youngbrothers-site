@@ -13,6 +13,14 @@ const MAX_USER_CHARS = 600;
 const PER_IP_PER_MINUTE = 12;
 const PER_ISOLATE_PER_DAY = 1200; // soft guard; the hard stop is the spend limit on the key
 
+// Voice: the owner's cloned ElevenLabs voice (same voice PetBot uses). Secret needed: ELEVENLABS_API_KEY
+// (a Text-to-Speech-only key with its own credit limit, separate from PetBot's key).
+const VOICE_ID = 'UQIqrw77IY8s2IoTyCOX';
+const VOICE_MODEL = 'eleven_flash_v2_5';
+const SPEAK_MAX_CHARS = 450;        // per reply
+const SPEAK_PER_IP_PER_MINUTE = 8;
+const SPEAK_DAILY_CHARS = 8000;     // soft daily cap per Worker instance; the key's own credit limit is the hard stop
+
 const SERVICES = [
   ['Gardening', 'Grass cutting, weeding, hedges and general garden tidy-ups.', 'from £20 per hour'],
   ['Bin washing', 'Wheelie bins cleaned and freshened, one-off or every month.', 'from £8 per bin'],
@@ -109,6 +117,21 @@ function limited(ip) {
   return arr.length > PER_IP_PER_MINUTE || day.n > PER_ISOLATE_PER_DAY;
 }
 
+const speakHits = new Map();
+let speakDay = { d: '', n: 0 };
+function speakLimited(ip, chars) {
+  const now = Date.now();
+  const arr = (speakHits.get(ip) || []).filter((t) => now - t < 60000);
+  arr.push(now);
+  speakHits.set(ip, arr);
+  if (speakHits.size > 5000) speakHits.clear();
+  const today = new Date().toISOString().slice(0, 10);
+  if (speakDay.d !== today) speakDay = { d: today, n: 0 };
+  if (arr.length > SPEAK_PER_IP_PER_MINUTE) return 'busy';
+  if (speakDay.n + chars > SPEAK_DAILY_CHARS) return 'cap';
+  return '';
+}
+
 function validate(messages) {
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES) return 'bad messages';
   if (messages[0].role !== 'user') return 'must start with user';
@@ -135,7 +158,31 @@ export default {
     const okOrigin = ALLOWED_ORIGINS.includes(origin);
     if (request.method === 'OPTIONS') return okOrigin ? new Response(null, { status: 204, headers: cors(origin) }) : new Response(null, { status: 403 });
     const url = new URL(request.url);
-    if (request.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.ANTHROPIC_API_KEY }, 200, okOrigin ? origin : '');
+    if (request.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.ANTHROPIC_API_KEY, voice: !!env.ELEVENLABS_API_KEY }, 200, okOrigin ? origin : '');
+    if (request.method === 'POST' && url.pathname === '/speak') {
+      if (!okOrigin) return json({ error: 'forbidden' }, 403, '');
+      if (!env.ELEVENLABS_API_KEY) return json({ error: 'voice off' }, 503, origin);
+      let t;
+      try { t = (await request.json()).text; } catch { return json({ error: 'bad json' }, 400, origin); }
+      if (typeof t !== 'string') return json({ error: 'bad text' }, 400, origin);
+      t = t.replace(/\s+/g, ' ').trim();
+      if (!t) return json({ error: 'bad text' }, 400, origin);
+      if (t.length > SPEAK_MAX_CHARS) { const cut = t.slice(0, SPEAK_MAX_CHARS); const e = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! ')); t = e > 100 ? cut.slice(0, e + 1) : cut.replace(/\s+\S*$/, ''); }
+      const why = speakLimited(request.headers.get('CF-Connecting-IP') || 'unknown', t.length);
+      if (why === 'busy') return json({ error: 'busy' }, 429, origin);
+      if (why === 'cap') return json({ error: 'daily voice cap' }, 503, origin);
+      let v;
+      try {
+        v = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + VOICE_ID + '?output_format=mp3_44100_64', {
+          method: 'POST',
+          headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json', accept: 'audio/mpeg' },
+          body: JSON.stringify({ text: t, model_id: VOICE_MODEL, voice_settings: { stability: 0.5, similarity_boost: 0.8 } }),
+        });
+      } catch { return json({ error: 'voice unreachable' }, 503, origin); }
+      if (!v.ok) return json({ error: 'voice upstream' }, 503, origin);
+      speakDay.n += t.length;
+      return new Response(v.body, { status: 200, headers: { 'content-type': 'audio/mpeg', 'cache-control': 'no-store', ...cors(origin) } });
+    }
     if (request.method !== 'POST' || url.pathname !== '/chat') return json({ error: 'not found' }, 404, okOrigin ? origin : '');
     if (!okOrigin) return json({ error: 'forbidden' }, 403, '');
     if (!env.ANTHROPIC_API_KEY) return json({ error: 'not configured' }, 503, origin);
