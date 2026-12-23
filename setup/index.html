@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+<title>Helper setup</title>
+<style>
+  :root{--navy:#0f1f3a;--green:#43b749;--ink:#16233b;--line:#d9dfe8;--bg:#f3f5f9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{background:var(--navy);color:#fff;padding:18px 16px}
+  header h1{margin:0;font-size:21px}
+  header p{margin:6px 0 0;color:#c9d3e6;font-size:14px}
+  main{max-width:720px;margin:0 auto;padding:14px 12px 90px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+  h2{margin:0 0 4px;font-size:19px}
+  h3{margin:18px 0 6px;font-size:16px}
+  .hint{color:#58657d;font-size:14px;margin:0 0 10px}
+  label{display:block;font-weight:600;margin:12px 0 4px}
+  input[type=text],input[type=url],textarea{width:100%;font:inherit;padding:12px;border:1px solid #b9c3d3;border-radius:10px;background:#fff;color:var(--ink)}
+  textarea{min-height:92px;resize:vertical}
+  .tall{min-height:140px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .chips label{margin:0;font-weight:500}
+  .chips input{position:absolute;opacity:0;pointer-events:none}
+  .chips span{display:inline-block;padding:11px 15px;border:1.5px solid #b9c3d3;border-radius:999px;background:#fff;cursor:pointer;user-select:none}
+  .chips input:checked+span{background:var(--navy);border-color:var(--navy);color:#fff}
+  .chips input:focus-visible+span{outline:3px solid #8fb4ff}
+  .tone{display:flex;align-items:center;gap:10px;margin-top:6px}
+  .tone span{font-size:14px;color:#58657d;min-width:52px}
+  input[type=range]{flex:1;height:34px}
+  .person{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .faq{border:1px dashed #b9c3d3;border-radius:10px;padding:10px;margin:10px 0}
+  button{font:inherit;cursor:pointer}
+  .add{background:#fff;border:1.5px solid var(--navy);color:var(--navy);padding:12px 16px;border-radius:10px;font-weight:600;margin-top:4px}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:center}
+  .send{background:var(--green);color:#052a0b;border:0;border-radius:12px;padding:15px 22px;font-weight:800;font-size:17px;flex:1;max-width:520px}
+  .send:disabled{opacity:.6}
+  .msg{font-size:14px;color:#58657d}
+  .ok{background:#e8f6e6;border:1px solid #b9e0b4;color:#14501a;border-radius:12px;padding:16px;font-weight:600}
+  .err{color:#a11;font-weight:600}
+  #blocked{padding:60px 20px;text-align:center;color:#58657d}
+  #app{display:none}
+</style>
+</head>
+<body>
+<div id="blocked">This page isn't available.</div>
+<div id="app">
+<header><h1>Young Brothers helper setup</h1><p>Private. Nothing here changes the live helper. You'll get a summary by email and approve the new instructions first.</p></header>
+<main>
+<form id="f" autocomplete="off">
+
+<section class="card"><h2>1. Personality</h2>
+  <p class="hint">Tick everything that describes how the helper should come across.</p>
+  <div class="chips" id="traits"></div>
+  <label for="otherTrait">Other (anything not in the list)</label>
+  <input type="text" id="otherTrait" placeholder="e.g. loves a good pun, speaks plainly">
+  <h3>Its role</h3>
+  <div class="chips" id="roles"></div>
+  <h3>Tone</h3>
+  <div class="tone"><span>Formal</span><input type="range" id="tone" min="0" max="100" value="60" aria-label="Tone from formal to chatty"><span style="text-align:right">Chatty</span></div>
+</section>
+
+<section class="card"><h2>2. Knowledge</h2>
+  <label for="website">Website for it to read</label>
+  <input type="url" id="website" value="https://youngbrothers.uk">
+
+  <label for="services">Services and prices</label>
+  <p class="hint">One per line: name | what it covers | price</p>
+  <textarea id="services" class="tall"></textarea>
+
+  <label for="areas">Areas covered</label>
+  <textarea id="areas"></textarea>
+  <label for="availability">Availability</label>
+  <textarea id="availability"></textarea>
+
+  <h3>The people</h3>
+  <p class="hint">What the helper can truthfully say about each of you. Only fill in what's true.</p>
+  <div id="people"></div>
+
+  <h3>Common customer questions</h3>
+  <p class="hint">Questions customers ask often, with the answer you want given.</p>
+  <div id="faqs"></div>
+  <button type="button" class="add" id="addFaq">+ Add another question</button>
+
+  <h3>Qualifying questions for each job</h3>
+  <p class="hint">What it should find out before talking about price. One question per line. Already filled in from how it works today, so just change what you want.</p>
+  <div id="qual"></div>
+
+  <label for="neverSay">Things it must never say or promise</label>
+  <textarea id="neverSay" class="tall" placeholder="e.g. never promise a time, never offer a discount, never say we're insured unless Juan has said so"></textarea>
+
+  <label for="anything">Anything else</label>
+  <textarea id="anything" class="tall" placeholder="Anything else you want the helper to know or do"></textarea>
+</section>
+</form>
+<div id="done" class="ok" style="display:none">Thank you, that's saved. Nothing has changed on the live helper. A summary and the proposed new instructions are coming back to you for approval.</div>
+</main>
+<div class="bar"><span class="msg" id="msg">Saved on this phone as you type.</span><button class="send" id="send" type="button">Send it</button></div>
+</div>
+
+<script>
+(() => {
+  const API = 'https://youngbrothers-assistant.jerzydunin.workers.dev';
+  const TOKEN = decodeURIComponent((location.hash || '').replace(/^#/, ''));
+  const $ = (id) => document.getElementById(id);
+  const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.textContent = h; return e; };
+  const TRAITS = ['Friendly', 'Empathetic', 'Funny', 'Confident', 'Patient', 'Consultative', 'Professional', 'Good listener', 'Good negotiator', 'No waffle'];
+  const ROLES = ['Salesperson', 'Tradesperson', 'Advisor', 'Receptionist'];
+  const QDEF = {
+    'Gardening': 'What needs doing (mowing, weeding, hedges, clearing)\nHow big is the area (car parking space, tennis court, or length by width)\nHow long since it was last done\nAny steps or narrow access',
+    'Patio cleaning': 'How big is the area\nHow dirty is it\nHow long since it was last cleaned',
+    'Furniture building': 'What items\nHow many\nIs it flat-pack',
+    'Bin washing': 'How many bins\nOne-off or regular',
+    'Car washing': 'How many cars\nOne-off or regular',
+    'Cleaning': 'Which rooms or areas\nOne-off or regular',
+    'Gutter washing': 'What type of house\nHow many storeys',
+  };
+  const KEY = 'yb-setup-draft';
+  const PEOPLE = ['Juan', 'Lucas', 'Roman'];
+  let services = [];
+
+  function chips(host, name, list, type) {
+    list.forEach((t) => { const l = el('label'); const i = el('input'); i.type = type; i.name = name; i.value = t; l.append(i, el('span', '', t)); host.append(l); });
+  }
+  function build() {
+    chips($('traits'), 'trait', TRAITS, 'checkbox');
+    chips($('roles'), 'role', ROLES, 'radio');
+    PEOPLE.forEach((n) => {
+      const d = el('div', 'person'); d.dataset.p = n;
+      d.append(el('h3', '', n));
+      const a = el('label', '', 'Name'); const ai = el('input'); ai.type = 'text'; ai.value = n; ai.dataset.f = 'name'; a.append(ai);
+      const b = el('label', '', 'Jobs they have done'); const bi = el('textarea'); bi.dataset.f = 'jobs'; bi.placeholder = 'e.g. mowing lawns, washing bins, building flat-pack'; b.append(bi);
+      const g = el('div', 'row2');
+      const c = el('label', '', 'How long'); const ci = el('input'); ci.type = 'text'; ci.dataset.f = 'years'; ci.placeholder = 'e.g. 2 years'; c.append(ci);
+      const r = el('div'); r.append(el('label', '', 'References available?'));
+      const rc = el('div', 'chips');
+      ['Yes', 'No'].forEach((v) => { const l = el('label'); const i = el('input'); i.type = 'radio'; i.name = 'ref-' + n; i.value = v; i.dataset.f = 'refs'; l.append(i, el('span', '', v)); rc.append(l); });
+      r.append(rc); g.append(c, r);
+      d.append(a, b, g); $('people').append(d);
+    });
+    for (let i = 0; i < 3; i++) addFaq();
+  }
+  function addFaq() {
+    const d = el('div', 'faq');
+    const q = el('input'); q.type = 'text'; q.placeholder = 'Question, e.g. Do you need to be home?'; q.dataset.f = 'q';
+    const a = el('textarea'); a.placeholder = 'The answer you want it to give'; a.dataset.f = 'a';
+    d.append(q, a); $('faqs').append(d);
+  }
+  function buildServices(list) {
+    services = list;
+    $('services').value = list.map((s) => s.join(' | ')).join('\n');
+    list.forEach((s) => {
+      const w = el('div'); w.append(el('label', '', s[0]));
+      const t = el('textarea'); t.dataset.svc = s[0]; t.value = QDEF[s[0]] || ''; w.append(t); $('qual').append(w);
+    });
+  }
+  function collect() {
+    const checked = (n) => [...document.querySelectorAll('input[name=' + n + ']:checked')].map((i) => i.value);
+    const people = [...document.querySelectorAll('.person')].map((p) => {
+      const g = (f) => { const e = p.querySelector('[data-f=' + f + ']'); return e ? e.value.trim() : ''; };
+      const r = p.querySelector('[data-f=refs]:checked');
+      return { key: p.dataset.p, name: g('name'), jobs: g('jobs'), years: g('years'), refs: r ? r.value : '' };
+    });
+    const faqs = [...document.querySelectorAll('.faq')].map((d) => ({ q: d.querySelector('[data-f=q]').value.trim(), a: d.querySelector('[data-f=a]').value.trim() })).filter((x) => x.q || x.a);
+    const qualifying = {}; document.querySelectorAll('[data-svc]').forEach((t) => { qualifying[t.dataset.svc] = t.value.trim(); });
+    return {
+      traits: checked('trait'), otherTrait: $('otherTrait').value.trim(), role: checked('role')[0] || '', tone: +$('tone').value,
+      website: $('website').value.trim(), services: $('services').value.trim(), areas: $('areas').value.trim(), availability: $('availability').value.trim(),
+      people, faqs, qualifying, neverSay: $('neverSay').value.trim(), anything: $('anything').value.trim(),
+    };
+  }
+  let saveT = 0;
+  function saveDraft() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ html: null, d: collect() })); $('msg').textContent = 'Saved on this phone as you type.'; } catch (e) {} }, 400); }
+  function restore() {
+    let s; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; } if (!s || !s.d) return;
+    const d = s.d;
+    document.querySelectorAll('input[name=trait]').forEach((i) => { i.checked = (d.traits || []).includes(i.value); });
+    document.querySelectorAll('input[name=role]').forEach((i) => { i.checked = i.value === d.role; });
+    $('otherTrait').value = d.otherTrait || ''; if (typeof d.tone === 'number') $('tone').value = d.tone;
+    ['website', 'services', 'areas', 'availability', 'neverSay', 'anything'].forEach((k) => { if (d[k]) $(k).value = d[k]; });
+    (d.people || []).forEach((pp) => { const p = document.querySelector('.person[data-p=' + pp.key + ']'); if (!p) return;
+      p.querySelector('[data-f=name]').value = pp.name || pp.key; p.querySelector('[data-f=jobs]').value = pp.jobs || ''; p.querySelector('[data-f=years]').value = pp.years || '';
+      p.querySelectorAll('[data-f=refs]').forEach((i) => { i.checked = i.value === pp.refs; }); });
+    const fq = d.faqs || []; while (document.querySelectorAll('.faq').length < fq.length) addFaq();
+    document.querySelectorAll('.faq').forEach((f, i) => { if (fq[i]) { f.querySelector('[data-f=q]').value = fq[i].q; f.querySelector('[data-f=a]').value = fq[i].a; } });
+    document.querySelectorAll('[data-svc]').forEach((t) => { if (d.qualifying && d.qualifying[t.dataset.svc] != null) t.value = d.qualifying[t.dataset.svc]; });
+  }
+  async function post(path, body) {
+    const r = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    let j = {}; try { j = await r.json(); } catch (e) {} return { ok: r.ok, status: r.status, j };
+  }
+  async function start() {
+    if (!TOKEN) return;
+    let r; try { r = await post('/setup/check', { t: TOKEN }); } catch (e) { return; }
+    if (!r.ok) return;
+    $('blocked').style.display = 'none'; $('app').style.display = 'block';
+    build();
+    buildServices(r.j.services || []);
+    $('areas').value = 'Waterloo, Crosby, Seaforth and nearby.';
+    $('availability').value = 'Weekdays 4pm to 7pm, Saturdays 9am to 6pm, Sundays 10am to 12pm, and school holidays 7am to 7pm.';
+    restore();
+    document.addEventListener('input', saveDraft); document.addEventListener('change', saveDraft);
+    $('addFaq').addEventListener('click', addFaq);
+    $('send').addEventListener('click', async () => {
+      const b = $('send'); b.disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Sending…';
+      try {
+        const r2 = await post('/setup/submit', { t: TOKEN, data: collect() });
+        if (!r2.ok) throw new Error(String(r2.status));
+        $('f').style.display = 'none'; document.querySelector('.bar').style.display = 'none'; $('done').style.display = 'block'; window.scrollTo(0, 0);
+        try { localStorage.removeItem(KEY); } catch (e) {}
+      } catch (e) { b.disabled = false; $('msg').className = 'msg err'; $('msg').textContent = 'Could not send (' + e.message + '). Your answers are still here, please try again.'; }
+    });
+  }
+  start();
+})();
+</script>
+</body>
+</html>
