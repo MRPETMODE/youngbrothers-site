@@ -73,6 +73,18 @@
   .yb-ai-form button.mic.on{background:#f2c94c}
   .yb-ai-note{font-size:11.5px;color:#4a5a70;padding:0 12px 10px;background:#fff}
   .yb-ai-dots{align-self:flex-start;color:#4a5a70;font-size:14px}
+  .yb-ai-ver{font-size:10px;color:#7a8799;padding:0 12px 8px;background:#fff}
+  .yb-ai-st{display:none;padding:8px 12px 10px;background:#fff;border-top:1px solid #cfd8c9}
+  .yb-ai-st.show{display:block}
+  .yb-ai-meters{display:flex;gap:12px}
+  .yb-ai-mt{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font:700 12px Inter,system-ui,sans-serif;color:#0f1f3a}
+  .yb-ai-bar{position:relative;flex:1;height:12px;border-radius:7px;overflow:hidden;background:linear-gradient(90deg,#5cc24f 0,#5cc24f 55%,#f2c94c 55%,#f2c94c 82%,#e5484d 82%,#e5484d 100%)}
+  .yb-ai-cov{position:absolute;top:0;right:0;bottom:0;width:100%;background:#e3e9df;transition:width .06s linear}
+  .yb-ai-lab{display:block;width:100%;margin-top:6px;border:0;background:transparent;text-align:left;padding:6px 0 0;font:800 17px/1.3 Inter,system-ui,sans-serif;color:#0f1f3a;cursor:default}
+  .yb-ai-lab.tap{cursor:pointer;text-decoration:underline}
+  .yb-ai-lab.bad{color:#b3261e}
+  .yb-ai-lab .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#5cc24f;margin-right:8px}
+  @media (prefers-reduced-motion:no-preference){.yb-ai-lab .dot{animation:ybp 1.2s infinite}}
   @media (prefers-reduced-motion:no-preference){.yb-ai-dots{animation:ybp 1.2s infinite}@keyframes ybp{50%{opacity:.35}}}`;
   const style = document.createElement('style'); style.textContent = css; document.head.append(style);
 
@@ -90,7 +102,14 @@
   const send = el('button', '', 'Send'); send.type = 'submit';
   form.append(input, mic, send);
   const note = el('div', 'yb-ai-note', 'Chats are not saved by us. Please do not share anything private beyond the booking details.');
-  panel.append(hd, log, form, note);
+  const st = el('div', 'yb-ai-st');
+  const meters = el('div', 'yb-ai-meters'); meters.setAttribute('aria-hidden', 'true');
+  const mkMeter = (name) => { const w = el('div', 'yb-ai-mt'); const bar = el('div', 'yb-ai-bar'); const cov = el('div', 'yb-ai-cov'); bar.append(cov); w.append(el('span', '', name), bar); meters.append(w); return cov; };
+  const youCov = mkMeter('You'), helpCov = mkMeter('Helper');
+  const lab = el('button', 'yb-ai-lab'); lab.type = 'button'; lab.setAttribute('role', 'status'); lab.setAttribute('aria-live', 'polite');
+  st.append(meters, lab);
+  const ver = el('div', 'yb-ai-ver', 'v2 hands-free, one mic session'); /* shows which version a phone is running */
+  panel.append(hd, log, st, form, note, ver);
   document.body.append(btn, panel);
 
   const say = (cls, text) => { const m = el('div', 'yb-ai-m ' + cls, text); log.append(m); log.scrollTop = log.scrollHeight; return m; };
@@ -109,6 +128,7 @@
   const SPEAK_URL = API_URL.replace(/\/chat$/, '/speak');
   let cloneOk = true, audio = null, speakId = 0;
   let audioDone = null;
+  let helperTalking = 0, usingEl = false;
   /* Phones (iPhone especially) only allow audio that is started during a tap. We start one shared
      audio element silently on the tap, then reuse it when the voice arrives from the Worker. */
   const voiceEl = new Audio();
@@ -127,6 +147,10 @@
   function stopSpeech() { speakId++; if (synth) synth.cancel(); if (audio) { audio.pause(); audio = null; } if (audioDone) { audioDone(); audioDone = null; } }
   /* force = speak even when the Voice toggle is off (used only for the opening greeting) */
   async function speak(text, force) {
+    helperTalking++;
+    try { return await speakInner(text, force); } finally { helperTalking--; usingEl = false; }
+  }
+  async function speakInner(text, force) {
     const on = () => speaking || force;
     if (!on()) return;
     stopSpeech(); const id = speakId; const clean = speakable(text);
@@ -138,8 +162,8 @@
       if (id !== speakId || !on()) return;
       audio = voiceEl; audio.src = url;
       const ended = new Promise((res) => { audioDone = res; audio.onended = () => { URL.revokeObjectURL(url); res(); }; });
-      await audio.play();
-      await ended;
+      await audio.play(); usingEl = true;
+      await ended; usingEl = false;
     } catch (e) { if (id === speakId && on()) return browserSpeak(clean); }
   }
   speakBtn.addEventListener('click', () => {
@@ -150,17 +174,132 @@
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
   if (!Rec) mic.style.display = 'none';
+
+  /* ---------- hands-free listening ----------
+     One tap on the mic starts it. After that the mic comes back on by itself after every reply.
+     It stops after 20 s with nothing said ("Tap to talk again"), or says so if no sound arrives at all. */
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const IDLE_MS = 20000;
+  let hf = false, hfState = 'off', ctx = null, micStream = null, micAn = null, helpAn = null, raf = 0, watch = 0;
+  let micLevel = 0, helpLevel = 0, peak = 0, soundSeen = false, lastActive = 0, lastSpeech = null;
+  let recStarted = false, anyEvent = false, acceptAfter = 0, lastSent = '', lastPulse = 0;
+  /* On phones we do NOT open a second microphone stream next to speech recognition (it can knock the
+     recogniser off on iPhone and some Androids), so the "You" meter lights from the recogniser's sound events. */
+  const isMobile = isIOS || /Android/i.test(navigator.userAgent);
+  const tbuf = new Uint8Array(1024);
+  const rmsOf = (an) => { an.getByteTimeDomainData(tbuf); let s = 0; const n = an.fftSize; for (let i = 0; i < n; i++) { const v = (tbuf[i] - 128) / 128; s += v * v; } return Math.sqrt(s / n); };
+  const LABELS = {
+    starting: ['Getting the microphone ready…', ''], listening: ['Listening…', 'dot'], thinking: ['Thinking…', ''],
+    speaking: ['Helper is speaking…', ''], idle: ['Tap to talk again', 'tap'],
+    nomic: ["I can't hear you, check your microphone", 'tap bad'], off: ['Mic is off. Tap to talk', 'tap'],
+  };
+  function setLabel(k) {
+    hfState = k; const [text, kind] = LABELS[k];
+    lab.className = 'yb-ai-lab ' + (kind.includes('tap') ? 'tap ' : '') + (kind.includes('bad') ? 'bad' : '');
+    lab.textContent = ''; if (kind.includes('dot')) lab.append(el('span', 'dot')); lab.append(document.createTextNode(text));
+  }
+  lab.addEventListener('click', () => { if (lab.classList.contains('tap')) mic.click(); });
+  const paint = () => { youCov.style.width = (100 - micLevel * 100).toFixed(1) + '%'; helpCov.style.width = (100 - helpLevel * 100).toFixed(1) + '%'; };
+  function tick() {
+    raf = requestAnimationFrame(tick);
+    let m = 0; if (micAn) { m = rmsOf(micAn); if (m > peak) peak = m; }
+    else if (hf && Date.now() - lastPulse < 350) m = 0.12 + Math.random() * 0.1;
+    micLevel = Math.max(Math.min(1, m * 3.5), micLevel * 0.88);
+    let h = 0;
+    if (usingEl && helpAn) h = rmsOf(helpAn) * 3.5;
+    else if (helperTalking > 0) h = 0.25 + 0.4 * Math.abs(Math.sin(Date.now() / 120)) * (0.6 + 0.4 * Math.random()); /* phone-voice / iPhone: no real level available */
+    helpLevel = Math.max(Math.min(1, h), helpLevel * 0.88);
+    paint();
+  }
+  function prepAudioCtx() {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { if (!ctx) ctx = new AC(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) { ctx = null; }
+    /* Helper meter reads the real voice level. Skipped on iPhone/iPad, where routing audio this way can silence it. */
+    if (ctx && !helpAn && !isIOS) {
+      try { const s = ctx.createMediaElementSource(voiceEl); helpAn = ctx.createAnalyser(); helpAn.fftSize = 1024; s.connect(helpAn); helpAn.connect(ctx.destination); } catch (e) { helpAn = null; }
+    }
+  }
+  /* returns 'ok', 'unsupported' (go on without the You meter) or 'denied' */
+  async function openMicMeter() {
+    if (micStream) return 'ok';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'unsupported';
+    try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { return 'denied'; }
+    if (ctx) { try { const src = ctx.createMediaStreamSource(micStream); micAn = ctx.createAnalyser(); micAn.fftSize = 1024; src.connect(micAn); } catch (e) { micAn = null; } }
+    return 'ok';
+  }
+  function stopRec() { if (rec) { const r = rec; rec = null; r.__stop = true; try { r.abort(); } catch (e) {} } }
+  /* ONE continuous recognition session for the whole conversation. It is started by the customer's tap
+     (phones only allow that) and is never switched off between replies: while the helper is talking or
+     thinking we simply ignore what it hears, and "listening" is just the gate opening again. */
+  function pulseYou() { lastPulse = Date.now(); }
+  function beginRec() {
+    if (rec || !hf) return;
+    const r = new Rec(); rec = r; r.lang = 'en-GB'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = true;
+    r.onstart = () => { recStarted = true; anyEvent = true; };
+    r.onaudiostart = () => { anyEvent = true; };
+    r.onsoundstart = () => { soundSeen = true; anyEvent = true; pulseYou(); };
+    r.onspeechstart = () => { soundSeen = true; anyEvent = true; pulseYou(); if (hfState === 'listening') lastActive = Date.now(); };
+    r.onresult = (e) => {
+      anyEvent = true; pulseYou();
+      let fin = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' ';
+      if (hfState !== 'listening' || Date.now() < acceptAfter) return; /* helper is talking or thinking: ignore what the mic hears */
+      lastActive = Date.now();
+      fin = fin.trim();
+      if (fin && lastSent && fin.toLowerCase().startsWith(lastSent.toLowerCase()) && fin.length > lastSent.length) fin = fin.slice(lastSent.length).trim(); /* some Android versions repeat earlier text */
+      if (!fin) return;
+      lastSent = fin; setLabel('thinking'); submit(fin);
+    };
+    r.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') r.__fatal = recStarted ? 'idle' : 'nomic';
+      else if (e.error === 'network') r.__fatal = 'idle';
+    };
+    r.onend = () => {
+      if (rec === r) rec = null;
+      if (r.__stop) return;
+      if (r.__fatal) { endHF(r.__fatal); return; }
+      if (hf) setTimeout(beginRec, 250); /* the browser closed the session on its own: reopen it */
+    };
+    try { r.start(); } catch (e) { rec = null; if (hf) setTimeout(beginRec, 400); }
+  }
+  function startListening() {
+    if (!hf || busy) return;
+    peak = 0; soundSeen = false; anyEvent = false; lastActive = Date.now(); acceptAfter = Date.now() + 500;
+    setLabel('listening'); mic.classList.add('on'); mic.textContent = 'Stop';
+    beginRec(); /* normally already open; only reopens it if the browser closed it */
+  }
+  function endHF(k) {
+    hf = false; stopRec(); stopSpeech(); clearInterval(watch); watch = 0;
+    if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; micAn = null; }
+    micLevel = 0; helpLevel = 0; paint(); cancelAnimationFrame(raf); raf = 0;
+    mic.classList.remove('on'); mic.textContent = 'Mic'; micWaiting = false;
+    setLabel(k);
+  }
   mic.addEventListener('click', async () => {
-    if (rec || micWaiting) { if (rec) rec.stop(); return; }
-    unlockAudio();
-    if (!greeted) { micWaiting = true; try { await playGreeting(); } finally { micWaiting = false; } }
-    rec = new Rec(); rec.lang = 'en-GB'; rec.interimResults = false; rec.maxAlternatives = 1;
-    mic.classList.add('on'); mic.textContent = 'Listening';
-    stopSpeech();
-    rec.onresult = (e) => { const t = e.results[0][0].transcript; speaking = true; speakBtn.textContent = 'Voice: on'; speakBtn.setAttribute('aria-pressed', 'true'); submit(t); };
-    rec.onerror = () => { say('sys', 'I could not hear that. You can type instead.'); };
-    rec.onend = () => { rec = null; mic.classList.remove('on'); mic.textContent = 'Mic'; };
-    try { rec.start(); } catch { rec = null; mic.classList.remove('on'); mic.textContent = 'Mic'; }
+    if (micWaiting) return;
+    if (hf) { endHF('off'); return; }
+    if (helperTalking === 0) unlockAudio();
+    prepAudioCtx();
+    hf = true; micWaiting = true; st.classList.add('show'); setLabel('starting'); mic.classList.add('on'); mic.textContent = 'Stop';
+    speaking = true; speakBtn.textContent = 'Voice: on'; speakBtn.setAttribute('aria-pressed', 'true');
+    recStarted = false; anyEvent = false; lastSent = '';
+    beginRec(); /* straight inside the tap, before any waiting, so phones allow the microphone */
+    const got = isMobile ? 'unsupported' : await openMicMeter();
+    if (!hf) return;
+    if (got === 'denied') { endHF('nomic'); return; }
+    if (!raf) raf = requestAnimationFrame(tick);
+    if (!watch) watch = setInterval(() => {
+      if (!hf || hfState !== 'listening' || Date.now() - lastActive < IDLE_MS) return;
+      const heard = micAn ? (peak > 0.003 || soundSeen) : anyEvent; /* on phones: did the recogniser report anything at all */
+      endHF(heard ? 'idle' : 'nomic');
+    }, 500);
+    setLabel('speaking');
+    await playGreeting();
+    if (!hf) return;
+    micWaiting = false; await sleep(300);
+    startListening();
   });
 
   /* ---------- conversation ---------- */
@@ -168,7 +307,8 @@
   let busy = false;
   const OPENING = "Hi, I'm the Young Brothers' AI helper. Tell me what job you need doing, and I'll sort the booking form for you.";
   let greeted = false, micWaiting = false;
-  function playGreeting() { if (greeted) return Promise.resolve(); greeted = true; return speak(OPENING, true); }
+  let greetP = Promise.resolve();
+  function playGreeting() { if (greeted) return greetP; greeted = true; greetP = speak(OPENING, true); return greetP; }
 
   async function callApi() {
     const r = await fetch(API_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages }) });
@@ -181,7 +321,7 @@
       const res = await callApi();
       messages.push({ role: 'assistant', content: res.content });
       const texts = res.content.filter((b) => b.type === 'text' && b.text.trim()).map((b) => b.text.trim());
-      if (texts.length) { const t = texts.join('\n'); say('bot', t); speak(t); }
+      if (texts.length) { const t = texts.join('\n'); say('bot', t); lastSpeech = speak(t, hf); }
       const uses = res.content.filter((b) => b.type === 'tool_use');
       if (!uses.length) { flushWA(); return; }
       const results = uses.map((u) => {
@@ -202,6 +342,7 @@
     text = String(text || '').trim().slice(0, 500);
     if (!text || busy) return;
     busy = true; send.disabled = true;
+    if (hf) setLabel('thinking');
     say('me', text); input.value = '';
     messages.push({ role: 'user', content: [{ type: 'text', text }] });
     const dots = el('div', 'yb-ai-dots', 'Thinking…'); log.append(dots); log.scrollTop = log.scrollHeight;
@@ -210,12 +351,19 @@
       messages.pop();
       say('sys', String(e.message) === '429' ? "I'm getting a lot of questions right now. Please try again in a minute, or use the booking form or WhatsApp." : "Sorry, I can't answer right now. You can still use the booking form below or message us on WhatsApp.");
     }
-    dots.remove(); busy = false; send.disabled = false; input.focus();
+    dots.remove(); busy = false; send.disabled = false;
+    if (!hf) { input.focus(); return; }
+    /* hands-free: wait for the helper to finish talking, then the mic comes back on by itself */
+    setLabel('speaking');
+    const p = lastSpeech; lastSpeech = null;
+    try { await p; } catch (e) {}
+    await sleep(350);
+    if (hf) startListening();
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(input.value); });
   const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } unlockAudio(); playGreeting(); input.focus(); };
-  const close = () => { panel.classList.remove('open'); btn.style.display = ''; stopSpeech(); };
+  const close = () => { if (hf) endHF('off'); st.classList.remove('show'); panel.classList.remove('open'); btn.style.display = ''; stopSpeech(); };
   btn.addEventListener('click', open);
   closeBtn.addEventListener('click', close);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel.classList.contains('open')) close(); });
