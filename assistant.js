@@ -109,6 +109,14 @@
   const SPEAK_URL = API_URL.replace(/\/chat$/, '/speak');
   let cloneOk = true, audio = null, speakId = 0;
   let audioDone = null;
+  /* Phones (iPhone especially) only allow audio that is started during a tap. We start one shared
+     audio element silently on the tap, then reuse it when the voice arrives from the Worker. */
+  const voiceEl = new Audio();
+  const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  function unlockAudio() {
+    try { voiceEl.src = SILENT; const p = voiceEl.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    try { if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch (e) {}
+  }
   function browserSpeak(text) {
     if (!synth) return Promise.resolve();
     synth.cancel();
@@ -128,7 +136,7 @@
       if (!r.ok) { if (r.status === 503) cloneOk = false; throw new Error('voice ' + r.status); }
       const url = URL.createObjectURL(await r.blob());
       if (id !== speakId || !on()) return;
-      audio = new Audio(url);
+      audio = voiceEl; audio.src = url;
       const ended = new Promise((res) => { audioDone = res; audio.onended = () => { URL.revokeObjectURL(url); res(); }; });
       await audio.play();
       await ended;
@@ -144,6 +152,7 @@
   if (!Rec) mic.style.display = 'none';
   mic.addEventListener('click', async () => {
     if (rec || micWaiting) { if (rec) rec.stop(); return; }
+    unlockAudio();
     if (!greeted) { micWaiting = true; try { await playGreeting(); } finally { micWaiting = false; } }
     rec = new Rec(); rec.lang = 'en-GB'; rec.interimResults = false; rec.maxAlternatives = 1;
     mic.classList.add('on'); mic.textContent = 'Listening';
@@ -205,7 +214,7 @@
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(input.value); });
-  const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } playGreeting(); input.focus(); };
+  const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } unlockAudio(); playGreeting(); input.focus(); };
   const close = () => { panel.classList.remove('open'); btn.style.display = ''; stopSpeech(); };
   btn.addEventListener('click', open);
   closeBtn.addEventListener('click', close);
