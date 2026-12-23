@@ -13,15 +13,22 @@
   header{background:var(--navy);color:#fff;padding:18px 16px}
   header h1{margin:0;font-size:21px}
   header p{margin:6px 0 0;color:#c9d3e6;font-size:14px}
-  main{max-width:720px;margin:0 auto;padding:14px 12px 90px}
-  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
-  h2{margin:0 0 4px;font-size:19px}
-  h3{margin:18px 0 6px;font-size:16px}
+  main{max-width:720px;margin:0 auto;padding:14px 12px 100px}
+  details.card{background:#fff;border:1px solid var(--line);border-radius:14px;margin:0 0 12px;overflow:hidden}
+  details.card>summary{list-style:none;cursor:pointer;padding:16px;font-weight:800;font-size:18px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  details.card>summary::-webkit-details-marker{display:none}
+  details.card>summary::after{content:'+';font-size:24px;font-weight:600;color:#58657d}
+  details.card[open]>summary::after{content:'\2212'}
+  summary .cnt{font-size:12px;font-weight:700;background:var(--green);color:#052a0b;border-radius:999px;padding:2px 9px;margin-left:8px;display:none}
+  summary .cnt.on{display:inline-block}
+  .body{padding:0 16px 16px}
   .hint{color:#58657d;font-size:14px;margin:0 0 10px}
-  label{display:block;font-weight:600;margin:12px 0 4px}
-  input[type=text],input[type=url],textarea{width:100%;font:inherit;padding:12px;border:1px solid #b9c3d3;border-radius:10px;background:#fff;color:var(--ink)}
+  label.f{display:block;font-weight:600;margin:14px 0 4px}
+  input[type=text],textarea,select{width:100%;font:inherit;padding:12px;border:1px solid #b9c3d3;border-radius:10px;background:#fff;color:var(--ink)}
   textarea{min-height:92px;resize:vertical}
-  .tall{min-height:140px}
+  textarea.tall{min-height:170px}
+  .badge{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+  .b-code{background:#fff1d6;color:#7a4b00}.b-fut{background:#e6ecf7;color:#2a4170}.b-exp{background:#fde4e4;color:#8a1c1c}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
   .chips label{margin:0;font-weight:500}
   .chips input{position:absolute;opacity:0;pointer-events:none}
@@ -31,17 +38,19 @@
   .tone{display:flex;align-items:center;gap:10px;margin-top:6px}
   .tone span{font-size:14px;color:#58657d;min-width:52px}
   input[type=range]{flex:1;height:34px}
-  .person{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
-  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .faq{border:1px dashed #b9c3d3;border-radius:10px;padding:10px;margin:10px 0}
+  .item{border:1px dashed #b9c3d3;border-radius:10px;padding:10px;margin:10px 0}
+  .item label.f{margin-top:8px;font-size:14px}
+  .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  .rm{background:#fff;border:1px solid #c33;color:#c33;border-radius:8px;padding:6px 10px;font-size:13px}
   button{font:inherit;cursor:pointer}
   .add{background:#fff;border:1.5px solid var(--navy);color:var(--navy);padding:12px 16px;border-radius:10px;font-weight:600;margin-top:4px}
   .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:center}
-  .send{background:var(--green);color:#052a0b;border:0;border-radius:12px;padding:15px 22px;font-weight:800;font-size:17px;flex:1;max-width:520px}
-  .send:disabled{opacity:.6}
+  .send{background:var(--green);color:#052a0b;border:0;border-radius:12px;padding:15px 22px;font-weight:800;font-size:17px;flex:1;max-width:420px}
+  .send:disabled{opacity:.5}
   .msg{font-size:14px;color:#58657d}
   .ok{background:#e8f6e6;border:1px solid #b9e0b4;color:#14501a;border-radius:12px;padding:16px;font-weight:600}
   .err{color:#a11;font-weight:600}
+  pre.cur{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#f7f8fb;border:1px solid var(--line);border-radius:10px;padding:12px;max-height:380px;overflow:auto}
   #blocked{padding:60px 20px;text-align:center;color:#58657d}
   #app{display:none}
 </style>
@@ -49,57 +58,13 @@
 <body>
 <div id="blocked">This page isn't available.</div>
 <div id="app">
-<header><h1>Young Brothers helper setup</h1><p>Private. Nothing here changes the live helper. You'll get a summary by email and approve the new instructions first.</p></header>
+<header><h1 id="ttl">Helper setup</h1><p>Private. Everything below is filled in with how the helper works <b>today</b>. Change only what you want. Sending never changes the live helper: you get an email of the changes and they go live only after you approve.</p></header>
 <main>
-<form id="f" autocomplete="off">
-
-<section class="card"><h2>1. Personality</h2>
-  <p class="hint">Tick everything that describes how the helper should come across.</p>
-  <div class="chips" id="traits"></div>
-  <label for="otherTrait">Other (anything not in the list)</label>
-  <input type="text" id="otherTrait" placeholder="e.g. loves a good pun, speaks plainly">
-  <h3>Its role</h3>
-  <div class="chips" id="roles"></div>
-  <h3>Tone</h3>
-  <div class="tone"><span>Formal</span><input type="range" id="tone" min="0" max="100" value="60" aria-label="Tone from formal to chatty"><span style="text-align:right">Chatty</span></div>
-</section>
-
-<section class="card"><h2>2. Knowledge</h2>
-  <label for="website">Website for it to read</label>
-  <input type="url" id="website" value="https://youngbrothers.uk">
-
-  <label for="services">Services and prices</label>
-  <p class="hint">One per line: name | what it covers | price</p>
-  <textarea id="services" class="tall"></textarea>
-
-  <label for="areas">Areas covered</label>
-  <textarea id="areas"></textarea>
-  <label for="availability">Availability</label>
-  <textarea id="availability"></textarea>
-
-  <h3>The people</h3>
-  <p class="hint">What the helper can truthfully say about each of you. Only fill in what's true.</p>
-  <div id="people"></div>
-
-  <h3>Common customer questions</h3>
-  <p class="hint">Questions customers ask often, with the answer you want given.</p>
-  <div id="faqs"></div>
-  <button type="button" class="add" id="addFaq">+ Add another question</button>
-
-  <h3>Qualifying questions for each job</h3>
-  <p class="hint">What it should find out before talking about price. One question per line. Already filled in from how it works today, so just change what you want.</p>
-  <div id="qual"></div>
-
-  <label for="neverSay">Things it must never say or promise</label>
-  <textarea id="neverSay" class="tall" placeholder="e.g. never promise a time, never offer a discount, never say we're insured unless Juan has said so"></textarea>
-
-  <label for="anything">Anything else</label>
-  <textarea id="anything" class="tall" placeholder="Anything else you want the helper to know or do"></textarea>
-</section>
-</form>
-<div id="done" class="ok" style="display:none">Thank you, that's saved. Nothing has changed on the live helper. A summary and the proposed new instructions are coming back to you for approval.</div>
+<div id="secs"></div>
+<details class="card" id="curBox"><summary>What the helper is told today (read only)</summary><div class="body"><p class="hint">The full current instructions, for reference.</p><pre class="cur" id="cur"></pre></div></details>
+<div id="done" class="ok" style="display:none">Thank you, your changes are saved. Nothing has changed on the live helper yet. You will get a summary of the changes for approval.</div>
 </main>
-<div class="bar"><span class="msg" id="msg">Saved on this phone as you type.</span><button class="send" id="send" type="button">Send it</button></div>
+<div class="bar"><span class="msg" id="msg">No changes yet.</span><button class="send" id="send" type="button" disabled>Send my changes</button></div>
 </div>
 
 <script>
@@ -108,86 +73,138 @@
   const TOKEN = decodeURIComponent((location.hash || '').replace(/^#/, ''));
   const $ = (id) => document.getElementById(id);
   const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.textContent = h; return e; };
-  const TRAITS = ['Friendly', 'Empathetic', 'Funny', 'Confident', 'Patient', 'Consultative', 'Professional', 'Good listener', 'Good negotiator', 'No waffle'];
+  const clone = (x) => JSON.parse(JSON.stringify(x));
   const ROLES = ['Salesperson', 'Tradesperson', 'Advisor', 'Receptionist'];
-  const QDEF = {
-    'Gardening': 'What needs doing (mowing, weeding, hedges, clearing)\nHow big is the area (car parking space, tennis court, or length by width)\nHow long since it was last done\nAny steps or narrow access',
-    'Patio cleaning': 'How big is the area\nHow dirty is it\nHow long since it was last cleaned',
-    'Furniture building': 'What items\nHow many\nIs it flat-pack',
-    'Bin washing': 'How many bins\nOne-off or regular',
-    'Car washing': 'How many cars\nOne-off or regular',
-    'Cleaning': 'Which rooms or areas\nOne-off or regular',
-    'Gutter washing': 'What type of house\nHow many storeys',
-  };
-  const KEY = 'yb-setup-draft';
-  const PEOPLE = ['Juan', 'Lucas', 'Roman'];
-  let services = [];
-
-  function chips(host, name, list, type) {
-    list.forEach((t) => { const l = el('label'); const i = el('input'); i.type = type; i.name = name; i.value = t; l.append(i, el('span', '', t)); host.append(l); });
+  const TRAITS = ['Professional', 'Knowledgeable', 'Confident but not arrogant', 'Funny', 'Patient', 'Consultative', 'Empathetic', 'Friendly', 'Good negotiator', 'Qualifies properly', 'Passionate', 'Strong work ethic', 'No waffle', 'Good listener'];
+  const CODE = 'Needs a developer change: the helper will be told, but I will tell you what else must be done', FUT = 'Not built yet: saved for later, nothing happens today';
+  const SECTIONS = [
+    { id: 'identity', title: '1. Identity', fields: [
+      { p: 'identity.businessName', l: 'Business name', t: 'text' },
+      { p: 'identity.helperName', l: 'Helper name', t: 'text' },
+      { p: 'identity.role', l: 'Its role', t: 'select', o: ROLES },
+      { p: 'identity.greeting', l: 'Greeting line', t: 'textarea', flag: 'code', h: 'The first thing it says (and speaks).' },
+      { p: 'identity.signOff', l: 'Sign-off', t: 'textarea', h: 'How it ends a conversation.' } ] },
+    { id: 'personality', title: '2. Personality and tone', fields: [
+      { p: 'personality.traits', l: 'Traits (tick all that apply)', t: 'multi', o: TRAITS },
+      { p: 'personality.otherTrait', l: 'Other trait', t: 'text' },
+      { p: 'personality.humour', l: 'Humour level', t: 'select', o: ['None', 'Light (a rare dry one-liner)', 'Medium', 'Playful'] },
+      { p: 'personality.tone', l: 'Tone', t: 'range' },
+      { p: 'personality.empathy', l: 'Empathy', t: 'select', o: ['Low', 'Medium', 'High'] },
+      { p: 'personality.languages', l: 'Language(s)', t: 'text' },
+      { p: 'personality.replyLength', l: 'Reply length', t: 'select', o: ['Very short (1 sentence)', 'Short (1 to 3 sentences)', 'Medium (3 to 5 sentences)'] } ] },
+    { id: 'knowledge', title: '3. Knowledge', fields: [
+      { p: 'knowledge.about', l: 'About the business', t: 'textarea' },
+      { p: 'knowledge.websites', l: 'Website(s) to read', t: 'textarea', h: 'One per line.' },
+      { p: 'knowledge.services', l: 'Services and prices', t: 'tall', h: 'One per line: name | what it covers | price' },
+      { p: 'knowledge.pricingRules', l: 'Pricing rules', t: 'textarea' },
+      { p: 'knowledge.areas', l: 'Areas covered', t: 'textarea' },
+      { p: 'knowledge.hours', l: 'Opening hours and availability', t: 'textarea' },
+      { p: 'knowledge.team', l: 'Team members: experience and references', t: 'list', h: 'Only what is true. The helper says only what is written here.', add: 'Add a person',
+        it: [{ k: 'name', l: 'Name', t: 'text' }, { k: 'role', l: 'Role', t: 'text' }, { k: 'jobs', l: 'Jobs done', t: 'textarea' }, { k: 'years', l: 'How long', t: 'text' }, { k: 'refs', l: 'References available?', t: 'select', o: ['', 'Yes', 'No'] }] },
+      { p: 'knowledge.faqs', l: 'Common customer questions and answers', t: 'list', add: 'Add a question', it: [{ k: 'q', l: 'Question', t: 'text' }, { k: 'a', l: 'Answer to give', t: 'textarea' }] },
+      { p: 'knowledge.packs', l: 'Trade / expert knowledge packs', t: 'list', add: 'Add a knowledge pack', badge: 'Needs expert check',
+        h: 'For example gardening, plumbing, pet care. Whatever you write here is used as the helper\'s knowledge, so each pack must be checked by a real expert before it goes live.',
+        it: [{ k: 'topic', l: 'Topic (e.g. gardening)', t: 'text' }, { k: 'notes', l: 'What it should know', t: 'tall' }] } ] },
+    { id: 'sales', title: '4. Sales skills', fields: [
+      { p: 'sales.qualifying', l: 'Qualifying questions for each job', t: 'qual', h: 'One question per line. It asks them one at a time, in natural words.' },
+      { p: 'sales.photos', l: 'Photo requests', t: 'textarea' },
+      { p: 'sales.objections', l: 'Handling price objections', t: 'textarea' },
+      { p: 'sales.upsells', l: 'Upsells and bundles', t: 'textarea' },
+      { p: 'sales.discounts', l: 'Discounts it may mention (if any)', t: 'textarea' } ] },
+    { id: 'booking', title: '5. Booking and handoff', fields: [
+      { p: 'booking.fields', l: 'Booking form fields', t: 'textarea', flag: 'code', h: 'The form on the page itself can only be changed by a developer.' },
+      { p: 'booking.handoff', l: 'Handoff channel(s)', t: 'multi', o: ['WhatsApp', 'Email', 'SMS'], flag: 'code', h: 'Only WhatsApp is built today.' },
+      { p: 'booking.handoffContact', l: 'Handoff number / address shown to customers', t: 'text' },
+      { p: 'booking.bookingsTo', l: 'Who gets the bookings', t: 'textarea' } ] },
+    { id: 'followup', title: '6. Follow-up', fields: [
+      { p: 'followup.when', l: 'When to follow up', t: 'textarea', flag: 'fut' },
+      { p: 'followup.how', l: 'How to follow up', t: 'textarea', flag: 'fut' },
+      { p: 'followup.consent', l: 'Consent wording', t: 'textarea', flag: 'fut' },
+      { p: 'followup.reportTo', l: 'Daily report recipients', t: 'textarea', flag: 'fut' } ] },
+    { id: 'returning', title: '7. Returning customers', fields: [
+      { p: 'returning.remember', l: 'What to remember', t: 'textarea', flag: 'fut' },
+      { p: 'returning.greet', l: 'How to greet them', t: 'textarea', flag: 'fut' } ] },
+    { id: 'voice', title: '8. Voice', fields: [
+      { p: 'voice.on', l: 'Voice', t: 'select', o: ['On', 'Off'], flag: 'code' },
+      { p: 'voice.voice', l: 'Which voice', t: 'text', flag: 'code' },
+      { p: 'voice.speed', l: 'Speaking speed', t: 'select', o: ['Slower', 'Normal', 'Faster'], flag: 'code' } ] },
+    { id: 'rules', title: '9. Rules and safety', fields: [
+      { p: 'rules.neverSay', l: 'Things it must never say or promise', t: 'tall', h: 'One per line.' },
+      { p: 'rules.refuse', l: 'Topics to refuse', t: 'textarea' },
+      { p: 'rules.privacy', l: 'Privacy wording', t: 'textarea' },
+      { p: 'rules.handover', l: 'When to hand over to a human', t: 'textarea' } ] },
+    { id: 'examples', title: '10. Examples', fields: [
+      { p: 'examples', l: 'Sample good conversations to copy', t: 'list', add: 'Add an example', h: 'Two or three is plenty. Write it as Customer: ... / Helper: ...',
+        it: [{ k: 'title', l: 'Title', t: 'text' }, { k: 'conversation', l: 'The conversation', t: 'tall' }] } ] },
+  ];
+  let P = null, ORIG = null, BASEAT = '', KEY = '';
+  const get = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), P);
+  const getO = (path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), ORIG);
+  function set(path, v) { const ks = path.split('.'); let o = P; for (let i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null) o[ks[i]] = {}; o = o[ks[i]]; } o[ks[ks.length - 1]] = v; changed(); }
+  const flagEl = (f) => f.flag ? el('span', 'badge ' + (f.flag === 'code' ? 'b-code' : 'b-fut'), f.flag === 'code' ? 'Developer change needed' : 'Not built yet') : null;
+  function labelFor(f) { const l = el('label', 'f', f.l); const b = flagEl(f); if (b) { b.title = f.flag === 'code' ? CODE : FUT; l.append(b); } if (f.badge) l.append(el('span', 'badge b-exp', f.badge)); return l; }
+  function ctl(f, getV, setV) {
+    const v = getV();
+    if (f.t === 'text') { const i = el('input'); i.type = 'text'; i.value = v || ''; i.addEventListener('input', () => setV(i.value)); return i; }
+    if (f.t === 'textarea' || f.t === 'tall') { const i = el('textarea', f.t === 'tall' ? 'tall' : ''); i.value = v || ''; i.addEventListener('input', () => setV(i.value)); return i; }
+    if (f.t === 'select') { const s = el('select'); f.o.forEach((o) => { const op = el('option', '', o || '(not set)'); op.value = o; s.append(op); }); if (v && !f.o.includes(v)) { const op = el('option', '', v); op.value = v; s.append(op); } s.value = v || ''; s.addEventListener('change', () => setV(s.value)); return s; }
+    if (f.t === 'range') { const w = el('div', 'tone'); const a = el('span', '', 'Formal'); const r = el('input'); r.type = 'range'; r.min = 0; r.max = 100; r.value = v == null ? 60 : v; r.addEventListener('input', () => setV(+r.value)); const z = el('span', '', 'Chatty'); z.style.textAlign = 'right'; w.append(a, r, z); return w; }
+    if (f.t === 'multi') { const w = el('div', 'chips'); const cur = new Set(v || []); f.o.concat([...cur].filter((x) => !f.o.includes(x))).forEach((o) => { const l = el('label'); const i = el('input'); i.type = 'checkbox'; i.checked = cur.has(o); i.addEventListener('change', () => { i.checked ? cur.add(o) : cur.delete(o); setV([...cur]); }); l.append(i, el('span', '', o)); w.append(l); }); return w; }
+    return el('div');
+  }
+  function listCtl(f) {
+    const host = el('div');
+    const draw = () => {
+      host.textContent = '';
+      const arr = get(f.p) || [];
+      arr.forEach((item, idx) => {
+        const box = el('div', 'item'); const top = el('div', 'row'); top.append(el('b', '', f.l.split(':')[0] + ' ' + (idx + 1)));
+        const rm = el('button', 'rm', 'Remove'); rm.type = 'button'; rm.addEventListener('click', () => { const a = get(f.p).slice(); a.splice(idx, 1); set(f.p, a); draw(); }); top.append(rm); box.append(top);
+        f.it.forEach((sub) => { box.append(el('label', 'f', sub.l)); box.append(ctl(sub, () => item[sub.k], (nv) => { item[sub.k] = nv; changed(); })); });
+        host.append(box);
+      });
+      const add = el('button', 'add', '+ ' + f.add); add.type = 'button';
+      add.addEventListener('click', () => { const a = (get(f.p) || []).slice(); const n = {}; f.it.forEach((s) => { n[s.k] = ''; }); a.push(n); set(f.p, a); draw(); });
+      host.append(add);
+    };
+    draw(); return host;
+  }
+  function qualCtl(f) {
+    const host = el('div');
+    const draw = () => {
+      host.textContent = '';
+      const q = get(f.p) || {};
+      Object.keys(q).forEach((job) => { host.append(el('label', 'f', job)); const t = el('textarea'); t.value = q[job]; t.addEventListener('input', () => { const c = Object.assign({}, get(f.p)); c[job] = t.value; set(f.p, c); }); host.append(t); });
+      const row = el('div', 'item'); row.append(el('label', 'f', 'Add another job')); const i = el('input'); i.type = 'text'; i.placeholder = 'Job name, e.g. Window cleaning'; const b = el('button', 'add', '+ Add job'); b.type = 'button';
+      b.addEventListener('click', () => { const n = i.value.trim(); if (!n) return; const c = Object.assign({}, get(f.p)); if (!(n in c)) c[n] = ''; set(f.p, c); draw(); });
+      row.append(i, b); host.append(row);
+    };
+    draw(); return host;
   }
   function build() {
-    chips($('traits'), 'trait', TRAITS, 'checkbox');
-    chips($('roles'), 'role', ROLES, 'radio');
-    PEOPLE.forEach((n) => {
-      const d = el('div', 'person'); d.dataset.p = n;
-      d.append(el('h3', '', n));
-      const a = el('label', '', 'Name'); const ai = el('input'); ai.type = 'text'; ai.value = n; ai.dataset.f = 'name'; a.append(ai);
-      const b = el('label', '', 'Jobs they have done'); const bi = el('textarea'); bi.dataset.f = 'jobs'; bi.placeholder = 'e.g. mowing lawns, washing bins, building flat-pack'; b.append(bi);
-      const g = el('div', 'row2');
-      const c = el('label', '', 'How long'); const ci = el('input'); ci.type = 'text'; ci.dataset.f = 'years'; ci.placeholder = 'e.g. 2 years'; c.append(ci);
-      const r = el('div'); r.append(el('label', '', 'References available?'));
-      const rc = el('div', 'chips');
-      ['Yes', 'No'].forEach((v) => { const l = el('label'); const i = el('input'); i.type = 'radio'; i.name = 'ref-' + n; i.value = v; i.dataset.f = 'refs'; l.append(i, el('span', '', v)); rc.append(l); });
-      r.append(rc); g.append(c, r);
-      d.append(a, b, g); $('people').append(d);
-    });
-    for (let i = 0; i < 3; i++) addFaq();
-  }
-  function addFaq() {
-    const d = el('div', 'faq');
-    const q = el('input'); q.type = 'text'; q.placeholder = 'Question, e.g. Do you need to be home?'; q.dataset.f = 'q';
-    const a = el('textarea'); a.placeholder = 'The answer you want it to give'; a.dataset.f = 'a';
-    d.append(q, a); $('faqs').append(d);
-  }
-  function buildServices(list) {
-    services = list;
-    $('services').value = list.map((s) => s.join(' | ')).join('\n');
-    list.forEach((s) => {
-      const w = el('div'); w.append(el('label', '', s[0]));
-      const t = el('textarea'); t.dataset.svc = s[0]; t.value = QDEF[s[0]] || ''; w.append(t); $('qual').append(w);
+    const host = $('secs'); host.textContent = '';
+    SECTIONS.forEach((s, si) => {
+      const d = el('details', 'card'); if (si === 0) d.open = true; d.dataset.sec = s.id;
+      const sm = el('summary'); sm.append(document.createTextNode(s.title)); const c = el('span', 'cnt'); c.id = 'cnt-' + s.id; sm.append(c); d.append(sm);
+      const b = el('div', 'body');
+      s.fields.forEach((f) => {
+        b.append(labelFor(f)); if (f.h) b.append(el('p', 'hint', f.h));
+        if (f.t === 'list') b.append(listCtl(f)); else if (f.t === 'qual') b.append(qualCtl(f)); else b.append(ctl(f, () => get(f.p), (v) => set(f.p, v)));
+      });
+      d.append(b); host.append(d);
     });
   }
-  function collect() {
-    const checked = (n) => [...document.querySelectorAll('input[name=' + n + ']:checked')].map((i) => i.value);
-    const people = [...document.querySelectorAll('.person')].map((p) => {
-      const g = (f) => { const e = p.querySelector('[data-f=' + f + ']'); return e ? e.value.trim() : ''; };
-      const r = p.querySelector('[data-f=refs]:checked');
-      return { key: p.dataset.p, name: g('name'), jobs: g('jobs'), years: g('years'), refs: r ? r.value : '' };
-    });
-    const faqs = [...document.querySelectorAll('.faq')].map((d) => ({ q: d.querySelector('[data-f=q]').value.trim(), a: d.querySelector('[data-f=a]').value.trim() })).filter((x) => x.q || x.a);
-    const qualifying = {}; document.querySelectorAll('[data-svc]').forEach((t) => { qualifying[t.dataset.svc] = t.value.trim(); });
-    return {
-      traits: checked('trait'), otherTrait: $('otherTrait').value.trim(), role: checked('role')[0] || '', tone: +$('tone').value,
-      website: $('website').value.trim(), services: $('services').value.trim(), areas: $('areas').value.trim(), availability: $('availability').value.trim(),
-      people, faqs, qualifying, neverSay: $('neverSay').value.trim(), anything: $('anything').value.trim(),
-    };
+  function diff() {
+    const ch = {};
+    SECTIONS.forEach((s) => s.fields.forEach((f) => { if (JSON.stringify(get(f.p)) !== JSON.stringify(getO(f.p))) ch[f.p] = get(f.p); }));
+    return ch;
   }
   let saveT = 0;
-  function saveDraft() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ html: null, d: collect() })); $('msg').textContent = 'Saved on this phone as you type.'; } catch (e) {} }, 400); }
-  function restore() {
-    let s; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; } if (!s || !s.d) return;
-    const d = s.d;
-    document.querySelectorAll('input[name=trait]').forEach((i) => { i.checked = (d.traits || []).includes(i.value); });
-    document.querySelectorAll('input[name=role]').forEach((i) => { i.checked = i.value === d.role; });
-    $('otherTrait').value = d.otherTrait || ''; if (typeof d.tone === 'number') $('tone').value = d.tone;
-    ['website', 'services', 'areas', 'availability', 'neverSay', 'anything'].forEach((k) => { if (d[k]) $(k).value = d[k]; });
-    (d.people || []).forEach((pp) => { const p = document.querySelector('.person[data-p=' + pp.key + ']'); if (!p) return;
-      p.querySelector('[data-f=name]').value = pp.name || pp.key; p.querySelector('[data-f=jobs]').value = pp.jobs || ''; p.querySelector('[data-f=years]').value = pp.years || '';
-      p.querySelectorAll('[data-f=refs]').forEach((i) => { i.checked = i.value === pp.refs; }); });
-    const fq = d.faqs || []; while (document.querySelectorAll('.faq').length < fq.length) addFaq();
-    document.querySelectorAll('.faq').forEach((f, i) => { if (fq[i]) { f.querySelector('[data-f=q]').value = fq[i].q; f.querySelector('[data-f=a]').value = fq[i].a; } });
-    document.querySelectorAll('[data-svc]').forEach((t) => { if (d.qualifying && d.qualifying[t.dataset.svc] != null) t.value = d.qualifying[t.dataset.svc]; });
+  function changed() {
+    const ch = diff(), n = Object.keys(ch).length;
+    SECTIONS.forEach((s) => { const k = s.fields.filter((f) => f.p in ch).length; const c = $('cnt-' + s.id); if (c) { c.textContent = k + ' changed'; c.classList.toggle('on', k > 0); } });
+    $('send').disabled = n === 0; $('msg').className = 'msg'; $('msg').textContent = n ? n + ' change' + (n > 1 ? 's' : '') + ' ready to send.' : 'No changes yet.';
+    clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} }, 500);
   }
   async function post(path, body) {
     const r = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -198,21 +215,19 @@
     let r; try { r = await post('/setup/check', { t: TOKEN }); } catch (e) { return; }
     if (!r.ok) return;
     $('blocked').style.display = 'none'; $('app').style.display = 'block';
-    build();
-    buildServices(r.j.services || []);
-    $('areas').value = 'Waterloo, Crosby, Seaforth and nearby.';
-    $('availability').value = 'Weekdays 4pm to 7pm, Saturdays 9am to 6pm, Sundays 10am to 12pm, and school holidays 7am to 7pm.';
-    restore();
-    document.addEventListener('input', saveDraft); document.addEventListener('change', saveDraft);
-    $('addFaq').addEventListener('click', addFaq);
+    $('ttl').textContent = (r.j.business || 'Helper') + ' helper setup'; document.title = $('ttl').textContent;
+    ORIG = clone(r.j.profile); P = clone(r.j.profile); BASEAT = r.j.baseAt; KEY = 'yb-setup2-' + r.j.tenant + '-' + BASEAT;
+    $('cur').textContent = r.j.instructions || '(nothing yet)';
+    try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) P = d; } catch (e) {}
+    build(); changed();
     $('send').addEventListener('click', async () => {
-      const b = $('send'); b.disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Sending…';
+      const b = $('send'); b.disabled = true; $('msg').textContent = 'Sending…';
       try {
-        const r2 = await post('/setup/submit', { t: TOKEN, data: collect() });
+        const r2 = await post('/setup/submit', { t: TOKEN, data: { changes: diff(), baseAt: BASEAT } });
         if (!r2.ok) throw new Error(String(r2.status));
-        $('f').style.display = 'none'; document.querySelector('.bar').style.display = 'none'; $('done').style.display = 'block'; window.scrollTo(0, 0);
+        $('secs').style.display = 'none'; $('curBox').style.display = 'none'; document.querySelector('.bar').style.display = 'none'; $('done').style.display = 'block'; window.scrollTo(0, 0);
         try { localStorage.removeItem(KEY); } catch (e) {}
-      } catch (e) { b.disabled = false; $('msg').className = 'msg err'; $('msg').textContent = 'Could not send (' + e.message + '). Your answers are still here, please try again.'; }
+      } catch (e) { b.disabled = false; $('msg').className = 'msg err'; $('msg').textContent = 'Could not send (' + e.message + '). Your changes are still here, please try again.'; }
     });
   }
   start();
