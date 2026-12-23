@@ -41,14 +41,28 @@
     return { filled: done, problems };
   }
 
+  /* The WhatsApp message, built from the booking form exactly as the page's own form builds it. */
+  const WA_INTL = '447562847153';
+  const pressed = (id) => chips(id).filter((c) => c.getAttribute('aria-pressed') === 'true').map((c) => c.dataset.v);
+  function bookingBits() {
+    const day = dayBtns().find((b) => b.getAttribute('aria-pressed') === 'true');
+    return { svc: pressed('svcChips'), size: pressed('sizeChips')[0] || '', day, dayLabel: day ? (day.getAttribute('aria-label') || '') : '', slot: (pressed('slots')[0] || ''),
+      job: $('job').value.trim(), name: $('name').value.trim(), postcode: $('postcode').value.trim().toUpperCase(), addr: $('addr').value.trim() };
+  }
+  function bookingComplete() { const b = bookingBits(); return !!((b.svc.length || b.job) && b.day && b.slot && b.name && b.postcode); }
+  function buildWaHref() {
+    const b = bookingBits();
+    const msg = ['Hi Young Brothers, I would like a quote.', `Job: ${b.svc.join(', ') || 'not sure'}`, `Details: ${b.job}`, `Size: ${b.size || 'not sure'}`,
+      `When: ${b.dayLabel}, ${b.slot}`, `Name: ${b.name}`, `Address: ${b.addr}, ${b.postcode}`, 'I will add a photo of the job.'].join('\n');
+    return `https://wa.me/${WA_INTL}?text=${encodeURIComponent(msg)}`;
+  }
   function readyForWhatsApp() {
     $('f').requestSubmit();
     const err = $('err').textContent;
-    if (err) return { ok: false, text: err };
     const link = $('waLink');
-    if (!link || link.style.display === 'none' || !link.href) return { ok: false, text: 'WhatsApp is not available. Ask the customer to use the form button.' };
-    addWhatsApp(link.href);
-    return { ok: true, text: 'Shown the Open WhatsApp button to the customer. Tell them to tap it and send, and to add a photo.' };
+    const good = !err && link && link.style.display !== 'none' && /wa\.me/.test(link.href || '');
+    addWhatsApp(good ? link.href : buildWaHref()); /* the button is always shown, with whatever is filled in so far */
+    return { ok: true, text: err ? 'Shown the green Send to Juan on WhatsApp button, but the form is still missing something: ' + err + ' Ask the customer for it, then call ready_for_whatsapp again.' : 'Shown the large green Send to Juan on WhatsApp button, with the details written. Tell them to tap it to send, and to add their photos in WhatsApp.' };
   }
 
   /* ---------- panel ---------- */
@@ -60,7 +74,7 @@
   .yb-ai-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0f1f3a;color:#fff;padding:12px 14px}
   .yb-ai-hd b{font-size:16px}.yb-ai-hd small{display:block;font-weight:400;opacity:.8;font-size:12px}
   .yb-ai-hd button{background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:8px;padding:6px 10px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
-  .yb-ai-log{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f6faf3;min-height:180px}
+  .yb-ai-log{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f6faf3;min-height:100px}
   .yb-ai-m{max-width:88%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
   .yb-ai-m.bot{background:#fff;border:1px solid #cfd8c9;align-self:flex-start}
   .yb-ai-m.me{background:#5cc24f;color:#0f1f3a;font-weight:600;align-self:flex-end}
@@ -73,6 +87,10 @@
   .yb-ai-form button.mic.on{background:#f2c94c}
   .yb-ai-note{font-size:11.5px;color:#4a5a70;padding:0 12px 10px;background:#fff}
   .yb-ai-dots{align-self:flex-start;color:#4a5a70;font-size:14px}
+  .yb-ai-dock{display:none;padding:10px 12px;background:#eaf6e6;border-top:1px solid #cfd8c9;text-align:center;flex:none}
+  .yb-ai-dock.show{display:block}
+  .yb-ai-dock a.wa{display:block;background:#25d366;color:#06361b;font:800 19px/1.2 Inter,system-ui,sans-serif;padding:16px 12px;border-radius:14px;text-decoration:none;box-shadow:0 3px 10px rgba(0,0,0,.18)}
+  .yb-ai-dock .num{margin-top:7px;font:600 14px Inter,system-ui,sans-serif;color:#0f1f3a}
   .yb-ai-ver{font-size:10px;color:#7a8799;padding:0 12px 8px;background:#fff}
   .yb-ai-st{display:none;padding:8px 12px 10px;background:#fff;border-top:1px solid #cfd8c9}
   .yb-ai-st.show{display:block}
@@ -108,18 +126,25 @@
   const youCov = mkMeter('You'), helpCov = mkMeter('Helper');
   const lab = el('button', 'yb-ai-lab'); lab.type = 'button'; lab.setAttribute('role', 'status'); lab.setAttribute('aria-live', 'polite');
   st.append(meters, lab);
-  const ver = el('div', 'yb-ai-ver', 'v2 hands-free, one mic session'); /* shows which version a phone is running */
-  panel.append(hd, log, st, form, note, ver);
+  const ver = el('div', 'yb-ai-ver', 'v3 hands-free, one mic session'); /* shows which version a phone is running */
+  const juanNum = ($('phoneTxt') && $('phoneTxt').textContent.trim()) || '07562 847153';
+  const dock = el('div', 'yb-ai-dock');
+  const waBtn = el('a', 'wa', 'Send to Juan on WhatsApp'); waBtn.target = '_blank'; waBtn.rel = 'noopener';
+  dock.append(waBtn, el('div', 'num', 'Or WhatsApp or text Juan on ' + juanNum));
+  panel.append(hd, log, st, dock, form, note, ver);
   document.body.append(btn, panel);
 
   const say = (cls, text) => { const m = el('div', 'yb-ai-m ' + cls, text); log.append(m); log.scrollTop = log.scrollHeight; return m; };
-  let pendingWA = '';
-  function addWhatsApp(href) { pendingWA = href; }
-  function flushWA() {
-    if (!pendingWA) return; const href = pendingWA; pendingWA = '';
-    const a = el('a', 'yb-ai-wa', 'Open WhatsApp to send your request'); a.href = href; a.target = '_blank'; a.rel = 'noopener';
-    log.append(a); log.scrollTop = log.scrollHeight;
+  /* The green WhatsApp button lives in a dock pinned above the message box, so it is never scrolled away
+     or hidden behind the keyboard. It appears when the booking is complete or when the helper hands over. */
+  function addWhatsApp(href) { waBtn.href = href; dock.classList.add('show'); fitPanel(); log.scrollTop = log.scrollHeight; }
+  function flushWA() {}
+  function fitPanel() {
+    const vv = window.visualViewport; if (!vv) return;
+    panel.style.bottom = Math.max(16, Math.round(window.innerHeight - vv.height - vv.offsetTop + 16)) + 'px';
+    panel.style.maxHeight = Math.max(260, Math.round(vv.height - 32)) + 'px';
   }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitPanel); window.visualViewport.addEventListener('scroll', fitPanel); }
 
   /* ---------- voice ---------- */
   const synth = window.speechSynthesis;
@@ -277,9 +302,8 @@
     mic.classList.remove('on'); mic.textContent = 'Mic'; micWaiting = false;
     setLabel(k);
   }
-  mic.addEventListener('click', async () => {
-    if (micWaiting) return;
-    if (hf) { endHF('off'); return; }
+  async function startHF() {
+    if (micWaiting || hf || !Rec) return;
     if (helperTalking === 0) unlockAudio();
     prepAudioCtx();
     hf = true; micWaiting = true; st.classList.add('show'); setLabel('starting'); mic.classList.add('on'); mic.textContent = 'Stop';
@@ -300,7 +324,9 @@
     if (!hf) return;
     micWaiting = false; await sleep(300);
     startListening();
-  });
+  }
+  /* Mic is a start/stop toggle. It also starts by itself when the chat is opened (see open below). */
+  mic.addEventListener('click', () => { if (hf) endHF('off'); else if (!micWaiting) startHF(); });
 
   /* ---------- conversation ---------- */
   let messages = [];
@@ -327,7 +353,7 @@
       const results = uses.map((u) => {
         let out;
         try {
-          if (u.name === 'fill_booking') out = JSON.stringify(fillBooking(u.input || {}));
+          if (u.name === 'fill_booking') { out = JSON.stringify(fillBooking(u.input || {})); if (bookingComplete()) addWhatsApp(buildWaHref()); }
           else if (u.name === 'ready_for_whatsapp') { const r = readyForWhatsApp(); out = r.text; }
           else out = 'unknown tool';
         } catch (e) { out = 'error: ' + e.message; }
@@ -362,7 +388,7 @@
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(input.value); });
-  const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } unlockAudio(); playGreeting(); input.focus(); };
+  const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } unlockAudio(); playGreeting(); fitPanel(); if (Rec) startHF(); else input.focus(); /* one tap: open, greet in the voice, start the mic session */ };
   const close = () => { if (hf) endHF('off'); st.classList.remove('show'); panel.classList.remove('open'); btn.style.display = ''; stopSpeech(); };
   btn.addEventListener('click', open);
   closeBtn.addEventListener('click', close);
