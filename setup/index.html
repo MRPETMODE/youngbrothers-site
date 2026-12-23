@@ -117,13 +117,14 @@
       { p: 'booking.handoffContact', l: 'Handoff number / address shown to customers', t: 'text' },
       { p: 'booking.bookingsTo', l: 'Who gets the bookings', t: 'textarea' } ] },
     { id: 'followup', title: '6. Follow-up', fields: [
-      { p: 'followup.when', l: 'When to follow up', t: 'textarea', flag: 'fut' },
-      { p: 'followup.how', l: 'How to follow up', t: 'textarea', flag: 'fut' },
-      { p: 'followup.consent', l: 'Consent wording', t: 'textarea', flag: 'fut' },
-      { p: 'followup.reportTo', l: 'Daily report recipients', t: 'textarea', flag: 'fut' } ] },
+      { p: 'followup.logging', l: 'Save chats', t: 'select', o: ['On', 'Off'], h: 'When on, chats are kept for 90 days and then deleted automatically. Switch off to stop saving. The daily report is then empty.' },
+      { p: 'followup.consent', l: 'Consent question', t: 'textarea', h: 'Asked once, just before the booking is sent. The helper only takes a phone number or email after a yes, and never contacts anyone itself.' },
+      { p: 'followup.when', l: 'When to follow up', t: 'textarea', h: 'Shown at the top of the daily follow-up list as the rule for Juan.' },
+      { p: 'followup.how', l: 'How to follow up', t: 'textarea', h: 'Shown on the daily report. Juan sends any text or email himself.' },
+      { p: 'followup.reportTo', l: 'Daily report recipients', t: 'textarea', h: 'Sent at 20:00 UK time. jerzy@gadgetmode.tech always gets it. Any other address is held until Jerzy approves it.' } ] },
     { id: 'returning', title: '7. Returning customers', fields: [
-      { p: 'returning.remember', l: 'What to remember', t: 'textarea', flag: 'fut' },
-      { p: 'returning.greet', l: 'How to greet them', t: 'textarea', flag: 'fut' } ] },
+      { p: 'returning.remember', l: 'What this device remembers', t: 'multi', o: ['First name', 'Last job'], h: 'Remembered on the customer\'s own device, and by phone number if they said yes to being contacted. Customers can tap Forget me.' },
+      { p: 'returning.greet', l: 'How to greet them', t: 'textarea', h: 'Use {name} and {job}. If there is no job on record, the sentence with {job} is dropped.' } ] },
     { id: 'voice', title: '8. Voice', fields: [
       { p: 'voice.on', l: 'Voice', t: 'select', o: ['On', 'Off'], flag: 'code' },
       { p: 'voice.voice', l: 'Which voice', t: 'text', flag: 'code' },
@@ -131,7 +132,7 @@
     { id: 'rules', title: '9. Rules and safety', fields: [
       { p: 'rules.neverSay', l: 'Things it must never say or promise', t: 'tall', h: 'One per line.' },
       { p: 'rules.refuse', l: 'Topics to refuse', t: 'textarea' },
-      { p: 'rules.privacy', l: 'Privacy wording', t: 'textarea' },
+      { p: 'rules.privacy', l: 'Privacy note (shown under the helper)', t: 'textarea', h: 'Shown to every customer under the chat. It should say how long chats are kept and when you contact people.' },
       { p: 'rules.handover', l: 'When to hand over to a human', t: 'textarea' } ] },
     { id: 'examples', title: '10. Examples', fields: [
       { p: 'examples', l: 'Sample good conversations to copy', t: 'list', add: 'Add an example', h: 'Two or three is plenty. Write it as Customer: ... / Helper: ...',

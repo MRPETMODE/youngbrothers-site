@@ -1,7 +1,18 @@
 /* The Young Brothers AI helper: chat + voice panel that fills the booking form.
    Talks only to the Worker (API_URL). No key is ever on this page. */
 (() => {
-  const API_URL = 'https://youngbrothers-assistant.jerzydunin.workers.dev/chat';
+  const API_BASE = 'https://youngbrothers-assistant.jerzydunin.workers.dev';
+  const API_URL = API_BASE + '/chat';
+  /* ---------- this device's memory (first name + last job only) and ids ---------- */
+  const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  const rid = () => { const a = new Uint8Array(12); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; }); return [...a].map((x) => x.toString(16).padStart(2, '0')).join(''); };
+  const okId = (x) => /^[A-Za-z0-9_-]{8,64}$/.test(x || '');
+  let vid = ls.get('yb-vid'); if (!okId(vid)) { vid = rid(); ls.set('yb-vid', vid); }
+  const convId = rid();
+  let cust = null; try { cust = JSON.parse(ls.get('yb-cust') || 'null'); } catch (e) {}
+  if (!cust || typeof cust.name !== 'string' || !cust.name) cust = null;
+  let remember = ['First name', 'Last job'];
+  const saveCust = (name, job) => { const n = String(name || '').trim().split(/\s+/)[0].slice(0, 40); if (!n || !remember.includes('First name')) return; cust = { name: n, job: remember.includes('Last job') ? String(job || (cust && cust.job) || '').slice(0, 60) : '', at: new Date().toISOString().slice(0, 10) }; ls.set('yb-cust', JSON.stringify(cust)); };
   const $ = (id) => document.getElementById(id);
   if (!$('svcChips') || !$('f')) return;
 
@@ -57,6 +68,8 @@
     return `https://wa.me/${WA_INTL}?text=${encodeURIComponent(msg)}`;
   }
   function readyForWhatsApp() {
+    if (!pcOk || !$('addr').value.trim()) return { ok: true, text: 'The address has not been collected yet. Call ask_postcode and follow the ADDRESS steps first.' };
+    if (!addrConfirmedOk()) return { ok: true, text: 'The customer has not yet confirmed the address. Read the full address back (house number, road and postcode) and ask "Is that right?", wait for their yes, then call ready_for_whatsapp again.' };
     $('f').requestSubmit();
     const err = $('err').textContent;
     const link = $('waLink');
@@ -87,6 +100,17 @@
   .yb-ai-form button.mic.on{background:#f2c94c}
   .yb-ai-note{font-size:11.5px;color:#4a5a70;padding:0 12px 10px;background:#fff}
   .yb-ai-dots{align-self:flex-start;color:#4a5a70;font-size:14px}
+  .yb-ai-ad{display:none;padding:10px 12px;background:#f1f5fb;border-top:1px solid #d5dde8;flex:none;max-height:44vh;overflow:auto}
+  .yb-ai-ad.show{display:block}
+  .yb-ai-ad .t{font:800 15px/1.3 Inter,system-ui,sans-serif;color:#0f1f3a;margin-bottom:6px}
+  .yb-ai-ad .r{display:flex;gap:8px}
+  .yb-ai-ad input{flex:1;min-width:0;font:600 18px/1.2 Inter,system-ui,sans-serif;padding:12px;border:2px solid #9fb0c8;border-radius:10px;text-transform:uppercase}
+  .yb-ai-ad input.road{text-transform:none}
+  .yb-ai-ad .go{border:0;background:#43b749;color:#052a0b;font:800 16px Inter,system-ui,sans-serif;border-radius:10px;padding:0 16px;cursor:pointer}
+  .yb-ai-ad .m{font:600 13px/1.35 Inter,system-ui,sans-serif;color:#a11;margin-top:6px}
+  .yb-ai-ad .l button{display:block;width:100%;text-align:left;margin-top:6px;border:2px solid #9fb0c8;background:#fff;border-radius:10px;padding:12px;font:700 16px/1.25 Inter,system-ui,sans-serif;color:#0f1f3a;cursor:pointer}
+  .yb-ai-ad .l button.alt{border-style:dashed;font-weight:600}
+  .yb-ai-ad .chg{border:0;background:transparent;text-decoration:underline;font:600 13px Inter,system-ui,sans-serif;color:#2a4170;cursor:pointer;padding:6px 0 0}
   .yb-ai-dock{display:none;padding:10px 12px;background:#eaf6e6;border-top:1px solid #cfd8c9;text-align:center;flex:none}
   .yb-ai-dock.show{display:block}
   .yb-ai-dock a.wa{display:block;background:#25d366;color:#06361b;font:800 19px/1.2 Inter,system-ui,sans-serif;padding:16px 12px;border-radius:14px;text-decoration:none;box-shadow:0 3px 10px rgba(0,0,0,.18)}
@@ -119,19 +143,30 @@
   const mic = el('button', 'mic', 'Mic'); mic.type = 'button'; mic.setAttribute('aria-label', 'Speak your message');
   const send = el('button', '', 'Send'); send.type = 'submit';
   form.append(input, mic, send);
-  const note = el('div', 'yb-ai-note', 'Chats are not saved by us. Please do not share anything private beyond the booking details.');
+  const NOTE_DEFAULT = 'Chats are saved for 90 days so the brothers can follow up. We only text or email if you say yes. We check your postcode with the free postcodes.io service. This device remembers your first name and last job so we can say welcome back. Please do not share anything private beyond the booking details.';
+  const note = el('div', 'yb-ai-note'); const noteTxt = el('span', '', NOTE_DEFAULT);
+  const forget = el('button', '', 'Forget me'); forget.type = 'button'; forget.style.cssText = 'margin-left:6px;border:0;background:transparent;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:0';
+  forget.addEventListener('click', () => { ls.del('yb-cust'); ls.del('yb-vid'); cust = null; forget.textContent = 'Forgotten on this device'; forget.disabled = true; });
+  note.append(noteTxt, forget);
   const st = el('div', 'yb-ai-st');
   const meters = el('div', 'yb-ai-meters'); meters.setAttribute('aria-hidden', 'true');
   const mkMeter = (name) => { const w = el('div', 'yb-ai-mt'); const bar = el('div', 'yb-ai-bar'); const cov = el('div', 'yb-ai-cov'); bar.append(cov); w.append(el('span', '', name), bar); meters.append(w); return cov; };
   const youCov = mkMeter('You'), helpCov = mkMeter('Helper');
   const lab = el('button', 'yb-ai-lab'); lab.type = 'button'; lab.setAttribute('role', 'status'); lab.setAttribute('aria-live', 'polite');
   st.append(meters, lab);
-  const ver = el('div', 'yb-ai-ver', 'v4 hands-free, echo-safe'); /* shows which version a phone is running */
+  const ver = el('div', 'yb-ai-ver', 'v6 postcode + address pick'); /* shows which version a phone is running */
   const juanNum = ($('phoneTxt') && $('phoneTxt').textContent.trim()) || '07562 847153';
   const dock = el('div', 'yb-ai-dock');
   const waBtn = el('a', 'wa', 'Send to Juan on WhatsApp'); waBtn.target = '_blank'; waBtn.rel = 'noopener';
   dock.append(waBtn, el('div', 'num', 'Or WhatsApp or text Juan on ' + juanNum));
-  panel.append(hd, log, st, dock, form, note, ver);
+  /* address step: typed postcode box, then tap-an-address buttons (or a typed house number and road) */
+  const ad = el('div', 'yb-ai-ad'); ad.setAttribute('aria-live', 'polite');
+  const adT = el('div', 't', 'Your postcode');
+  const adR = el('div', 'r'); const adIn = el('input'); adIn.type = 'text'; adIn.placeholder = 'e.g. L23 6XY'; adIn.autocomplete = 'postal-code'; adIn.maxLength = 9; adIn.setAttribute('aria-label', 'Your postcode'); adIn.setAttribute('autocapitalize', 'characters');
+  const adGo = el('button', 'go', 'Check'); adGo.type = 'button'; adR.append(adIn, adGo);
+  const adM = el('div', 'm'); const adL = el('div', 'l'); const adChg = el('button', 'chg', 'Change postcode'); adChg.type = 'button';
+  ad.append(adT, adR, adM, adL, adChg);
+  panel.append(hd, log, st, ad, dock, form, note, ver);
   document.body.append(btn, panel);
 
   const say = (cls, text) => { const m = el('div', 'yb-ai-m ' + cls, text); log.append(m); log.scrollTop = log.scrollHeight; return m; };
@@ -364,13 +399,97 @@
   /* ---------- conversation ---------- */
   let messages = [];
   let busy = false;
-  const OPENING = "Hi, I'm the Young Brothers' AI helper. Tell me what job you need doing, and I'll sort the booking form for you.";
+  const OPENING_NEW = "Hi, I'm the Young Brothers' AI helper. Tell me what job you need doing, and I'll sort the booking form for you.";
+  let greetTpl = 'Welcome back, {name}. Last time it was {job}. Is this for the same address, or something new?';
+  const openingFor = () => { if (!cust) return OPENING_NEW; let t = greetTpl.replace('{name}', cust.name); t = cust.job ? t.replace('{job}', cust.job) : t.replace(/\s*[^.?!]*\{job\}[^.?!]*[.?!]/, ''); return t.replace(/\s+/g, ' ').trim(); };
+  let OPENING = openingFor();
+  fetch(API_BASE + '/public', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.ok ? r.json() : null).then((j) => {
+    if (!j) return; lookupOn = !!j.addressLookup; if (j.privacy) noteTxt.textContent = String(j.privacy).slice(0, 600); if (j.greet) greetTpl = String(j.greet).slice(0, 300); if (Array.isArray(j.remember)) remember = j.remember.filter((x) => typeof x === 'string'); if (!greeted) OPENING = openingFor();
+  }).catch(() => {});
   let greeted = false, micWaiting = false;
   let greetP = Promise.resolve();
   function playGreeting() { if (greeted) return greetP; greeted = true; greetP = speak(OPENING, true); return greetP; }
 
+  /* ---------- address capture: postcode first, validated, area-checked, then pick/type the address ---------- */
+  const AREA = ['L21', 'L22', 'L23'];
+  let lookupOn = false, pcOk = '', addrAt = Infinity;
+  const fmtPc = (raw) => { const c = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(c) ? c.slice(0, -3) + ' ' + c.slice(-3) : ''; };
+  const userTextCount = () => messages.filter((m) => m.role === 'user' && Array.isArray(m.content) && m.content.some((b) => b.type === 'text')).length;
+  const addrConfirmedOk = () => !!(pcOk && $('addr').value.trim() && userTextCount() > addrAt);
+  async function checkPostcode(raw) {
+    const pc = fmtPc(raw); if (!pc) return { status: 'invalid' };
+    const outcode = pc.split(' ')[0];
+    try {
+      const r = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc.replace(' ', '')));
+      if (r.status === 404) return { status: 'invalid', pc };
+      if (!r.ok) throw new Error('x');
+      const j = await r.json(); const oc = (j.result && j.result.outcode) || outcode;
+      return { status: AREA.includes(oc) ? 'ok' : 'outside', pc, outcode: oc };
+    } catch (e) { return { status: AREA.includes(outcode) ? 'ok' : 'outside', pc, outcode, unverified: true }; } /* postcodes.io unreachable: fall back to the outcode */
+  }
+  const outsideText = (pc) => pc + ' looks like it is outside the area we cover, which is L21, L22 and L23: Waterloo, Crosby and Seaforth. Juan may still be able to help, so you can message him on WhatsApp on ' + juanNum + '.';
+  const outsideLink = (pc) => 'https://wa.me/' + WA_INTL + '?text=' + encodeURIComponent("Hi Juan, I'm at " + pc + '. I know it may be outside your area. Could you help with a job?');
+  function hideAd() { ad.classList.remove('show'); adL.textContent = ''; adM.textContent = ''; fitPanel(); }
+  function showPcBox(msg) {
+    adT.textContent = 'Your postcode'; adR.style.display = ''; adL.textContent = ''; adChg.style.display = 'none'; adM.textContent = msg || '';
+    ad.classList.add('show'); fitPanel(); setTimeout(() => { try { adIn.focus(); } catch (e) {} }, 50);
+  }
+  async function showAddrStep(res) {
+    pcOk = res.pc; setVal('postcode', res.pc);
+    adT.textContent = 'Your address on ' + res.pc; adR.style.display = 'none'; adM.textContent = ''; adChg.style.display = ''; adL.textContent = 'Looking up addresses…'; ad.classList.add('show'); fitPanel();
+    let list = [];
+    if (lookupOn) { try { const r = await fetch(API_BASE + '/addresses', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ postcode: res.pc }) }); const j = r.ok ? await r.json() : null; if (j && j.enabled && Array.isArray(j.addresses)) list = j.addresses.slice(0, 80); } catch (e) {} }
+    adL.textContent = '';
+    const typed = () => {
+      adL.textContent = ''; const w = el('div', 'r'); const i = el('input', 'road'); i.type = 'text'; i.placeholder = 'House number and road'; i.maxLength = 80; i.autocomplete = 'street-address'; i.setAttribute('aria-label', 'House number and road');
+      const g = el('button', 'go', 'Use'); g.type = 'button'; w.append(i, g); adL.append(el('div', 'm', '')); adL.append(w);
+      const done = () => { const v = i.value.trim(); if (v.length < 3) { adL.firstChild.textContent = 'Please type your house number and road.'; return; } pickAddress(v, res.pc); };
+      g.addEventListener('click', done); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } }); setTimeout(() => { try { i.focus(); } catch (e) {} }, 50);
+    };
+    if (!list.length) { adT.textContent = 'House number and road on ' + res.pc; typed(); return; }
+    list.forEach((a) => { const b = el('button', '', a.label); b.type = 'button'; b.addEventListener('click', () => pickAddress(a.line || a.label, res.pc)); adL.append(b); });
+    const alt = el('button', 'alt', "My address isn't listed"); alt.type = 'button'; alt.addEventListener('click', typed); adL.append(alt);
+  }
+  async function pickAddress(line, pc) {
+    setVal('postcode', pc); setVal('addr', line); hideAd();
+    addrAt = userTextCount() + 1;
+    for (let i = 0; i < 40 && busy; i++) await new Promise((r) => setTimeout(r, 250));
+    submit('My address is ' + line + ', ' + pc + '.');
+  }
+  async function localReply(userText, botText) {
+    say('me', userText); messages.push({ role: 'user', content: [{ type: 'text', text: userText }] });
+    say('bot', botText); messages.push({ role: 'assistant', content: [{ type: 'text', text: botText }] });
+    if (hf) { try { await speak(botText, true); } catch (e) {} await listenAfterSpeech(); } else speak(botText, false);
+  }
+  async function onPostcodeBox() {
+    const raw = adIn.value; if (busy) { adM.textContent = 'One moment, the helper is still replying.'; return; }
+    adGo.disabled = true; adM.textContent = 'Checking…';
+    const res = await checkPostcode(raw); adGo.disabled = false; adM.textContent = '';
+    if (res.status === 'invalid') { adM.textContent = "That doesn't look like a UK postcode I can find. Please check it and try again."; return; }
+    if (res.status === 'outside') { hideAd(); addWhatsApp(outsideLink(res.pc)); await localReply('My postcode is ' + res.pc + '.', outsideText(res.pc)); return; }
+    await showAddrStep(res);
+  }
+  adGo.addEventListener('click', onPostcodeBox);
+  adIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onPostcodeBox(); } });
+  adChg.addEventListener('click', () => { pcOk = ''; showPcBox(''); });
+  async function checkPostcodeTool(raw) {
+    const res = await checkPostcode(raw);
+    if (res.status === 'invalid') { showPcBox('Please type your postcode here.'); return 'That is not a postcode I can find. Ask them kindly to type it into the postcode box on the page (shown now).'; }
+    if (res.status === 'outside') { hideAd(); addWhatsApp(outsideLink(res.pc)); return res.pc + ' is OUTSIDE our area (only L21, L22 and L23). The page now shows the green WhatsApp button for Juan. Tell them politely, offer Juan on WhatsApp, and do not take the booking further.'; }
+    await showAddrStep(res);
+    return res.pc + ' is in our area. The page is now showing the customer their addresses to tap (or a box to type the house number and road). Do NOT ask for the address yourself: say they can pick or type it below, then wait for it to arrive as a message.';
+  }
+  async function recallCustomer(phone) {
+    try {
+      const r = await fetch(API_BASE + '/customer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: String(phone || '').slice(0, 30) }) });
+      const j = r.ok ? await r.json() : { found: false };
+      if (j.found) { saveCust(j.name, j.job); return 'Found a returning customer: first name ' + j.name + (j.job ? ', last job ' + j.job : '') + '. Welcome them back and check whether this is the same address or something new.'; }
+    } catch (e) {}
+    return 'No match found. Carry on normally and do not say anything about our records.';
+  }
+
   async function callApi() {
-    const r = await fetch(API_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages }) });
+    const r = await fetch(API_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, sid: convId, vid, returning: cust ? { name: cust.name, job: cust.job } : undefined }) });
     if (!r.ok) throw new Error(String(r.status));
     return r.json();
   }
@@ -383,15 +502,19 @@
       if (texts.length) { const t = texts.join('\n'); say('bot', t); lastSpeech = speak(t, hf); }
       const uses = res.content.filter((b) => b.type === 'tool_use');
       if (!uses.length) { flushWA(); return; }
-      const results = uses.map((u) => {
+      const results = await Promise.all(uses.map(async (u) => {
         let out;
         try {
-          if (u.name === 'fill_booking') { out = JSON.stringify(fillBooking(u.input || {})); if (bookingComplete()) addWhatsApp(buildWaHref()); }
+          if (u.name === 'fill_booking') { out = JSON.stringify(fillBooking(u.input || {})); if (bookingComplete() && addrConfirmedOk()) addWhatsApp(buildWaHref()); const bb = bookingBits(); if (bb.name) saveCust(bb.name, bb.svc[0] || bb.job); }
+          else if (u.name === 'ask_postcode') { showPcBox(''); out = 'The postcode box is now showing on the page. Tell the customer to type their postcode into it (or say it, and you will check it). Wait for their reply.'; }
+          else if (u.name === 'check_postcode') { out = await checkPostcodeTool((u.input || {}).postcode); }
+          else if (u.name === 'record_consent') { out = 'Saved. ' + ((u.input || {}).consent === 'yes' ? 'The brothers may contact them.' : 'Do not contact them.'); }
+          else if (u.name === 'recall_customer') { out = await recallCustomer((u.input || {}).phone); }
           else if (u.name === 'ready_for_whatsapp') { const r = readyForWhatsApp(); out = r.text; }
           else out = 'unknown tool';
         } catch (e) { out = 'error: ' + e.message; }
         return { type: 'tool_result', tool_use_id: u.id, content: out };
-      });
+      }));
       messages.push({ role: 'user', content: results });
     }
     flushWA();
