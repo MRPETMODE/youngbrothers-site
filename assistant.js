@@ -108,26 +108,31 @@
   const speakable = (t) => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#`>]/g, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '');
   const SPEAK_URL = API_URL.replace(/\/chat$/, '/speak');
   let cloneOk = true, audio = null, speakId = 0;
+  let audioDone = null;
   function browserSpeak(text) {
-    if (!synth) return;
+    if (!synth) return Promise.resolve();
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 1.02;
     const v = synth.getVoices().find((x) => /en-GB/i.test(x.lang)); if (v) u.voice = v;
-    synth.speak(u);
+    return new Promise((res) => { u.onend = u.onerror = () => res(); synth.speak(u); });
   }
-  function stopSpeech() { speakId++; if (synth) synth.cancel(); if (audio) { audio.pause(); audio = null; } }
-  async function speak(text) {
-    if (!speaking) return;
+  function stopSpeech() { speakId++; if (synth) synth.cancel(); if (audio) { audio.pause(); audio = null; } if (audioDone) { audioDone(); audioDone = null; } }
+  /* force = speak even when the Voice toggle is off (used only for the opening greeting) */
+  async function speak(text, force) {
+    const on = () => speaking || force;
+    if (!on()) return;
     stopSpeech(); const id = speakId; const clean = speakable(text);
     if (!cloneOk) return browserSpeak(clean);
     try {
       const r = await fetch(SPEAK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: clean }) });
       if (!r.ok) { if (r.status === 503) cloneOk = false; throw new Error('voice ' + r.status); }
       const url = URL.createObjectURL(await r.blob());
-      if (id !== speakId || !speaking) return;
-      audio = new Audio(url); audio.onended = () => URL.revokeObjectURL(url);
+      if (id !== speakId || !on()) return;
+      audio = new Audio(url);
+      const ended = new Promise((res) => { audioDone = res; audio.onended = () => { URL.revokeObjectURL(url); res(); }; });
       await audio.play();
-    } catch (e) { if (id === speakId && speaking) browserSpeak(clean); }
+      await ended;
+    } catch (e) { if (id === speakId && on()) return browserSpeak(clean); }
   }
   speakBtn.addEventListener('click', () => {
     if (!synth) { say('sys', 'Your browser cannot read replies aloud.'); return; }
@@ -137,8 +142,9 @@
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
   if (!Rec) mic.style.display = 'none';
-  mic.addEventListener('click', () => {
-    if (rec) { rec.stop(); return; }
+  mic.addEventListener('click', async () => {
+    if (rec || micWaiting) { if (rec) rec.stop(); return; }
+    if (!greeted) { micWaiting = true; try { await playGreeting(); } finally { micWaiting = false; } }
     rec = new Rec(); rec.lang = 'en-GB'; rec.interimResults = false; rec.maxAlternatives = 1;
     mic.classList.add('on'); mic.textContent = 'Listening';
     stopSpeech();
@@ -151,7 +157,9 @@
   /* ---------- conversation ---------- */
   let messages = [];
   let busy = false;
-  const OPENING = "Hi! I'm the Young Brothers' AI helper. Tell me what job you need doing and I'll sort the booking form for you.";
+  const OPENING = "Hi, I'm the Young Brothers' AI helper. Tell me what job you need doing, and I'll sort the booking form for you.";
+  let greeted = false, micWaiting = false;
+  function playGreeting() { if (greeted) return Promise.resolve(); greeted = true; return speak(OPENING, true); }
 
   async function callApi() {
     const r = await fetch(API_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages }) });
@@ -197,7 +205,7 @@
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(input.value); });
-  const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } input.focus(); };
+  const open = () => { panel.classList.add('open'); btn.style.display = 'none'; if (!log.children.length) { say('bot', OPENING); } playGreeting(); input.focus(); };
   const close = () => { panel.classList.remove('open'); btn.style.display = ''; stopSpeech(); };
   btn.addEventListener('click', open);
   closeBtn.addEventListener('click', close);
