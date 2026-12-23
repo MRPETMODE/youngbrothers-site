@@ -369,12 +369,15 @@ async function runDailyReport(env, o) {
   try {
     text = formatReport(await reportData(env, day));
     if (o.dry) return text;
+    // Always keep the report in Cloudflare first, so nothing is lost if email is not set up or fails.
+    await env.SETUP.put('report:' + day, text, { expirationTtl: 90 * 24 * 3600 });
+    if (!(await env.SETUP.get('mail:cred'))) { await env.SETUP.put('report-last', JSON.stringify({ at: new Date().toISOString(), ok: false, saved: true, day, err: 'saved, email not set up' })); return 'saved (email not set up)'; }
     await sendOwnerMail(env, 'Young Brothers helper: daily report ' + day + (o.subjectSuffix ? ' ' + o.subjectSuffix : ''), text + '\n');
     if (!o.force) await env.SETUP.put('report-sent:' + day, '1', { expirationTtl: 172800 });
     await env.SETUP.put('report-last', JSON.stringify({ at: new Date().toISOString(), ok: true, day }));
     return 'sent';
   } catch (e) {
-    await env.SETUP.put('report-last', JSON.stringify({ at: new Date().toISOString(), ok: false, err: String(e.message || e).slice(0, 120) }));
+    await env.SETUP.put('report-last', JSON.stringify({ at: new Date().toISOString(), ok: false, saved: !o.dry, day, err: String(e.message || e).slice(0, 120) }));
     return 'failed: ' + String(e.message || e).slice(0, 120);
   }
 }
@@ -434,6 +437,8 @@ async function setupRoutes(request, env, url, origin, okOrigin) {
     }
     if (b.op === 'report') return json(await reportData(env, /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : ukDay(Date.now())), 200, '');
     if (b.op === 'report-run') { const r = await runDailyReport(env, { force: !!b.force, dry: !!b.dry, subjectSuffix: b.suffix }); return json({ result: r }, 200, ''); }
+    if (b.op === 'reports') { const l = await listAll(env, 'report:'); const sent = await listAll(env, 'report-sent:'); return json({ saved: l.map((k) => k.slice(7)), sent: sent.map((k) => k.slice(12)) }, 200, ''); }
+    if (b.op === 'report-get') { const v = await env.SETUP.get('report:' + String(b.date || '').replace(/[^0-9-]/g, '')); return json({ text: v }, 200, ''); }
     if (b.op === 'report-status') { const v = await env.SETUP.get('report-last'); return json({ last: v ? JSON.parse(v) : null, mailSetUp: !!(await env.SETUP.get('mail:cred')) }, 200, ''); }
     if (b.op === 'mail-seed') {
       const ok = ['tenantId', 'clientId', 'refreshToken', 'mailbox'].every((k) => typeof b[k] === 'string' && b[k].length > 5);
