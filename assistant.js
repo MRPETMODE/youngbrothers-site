@@ -126,7 +126,7 @@
   const youCov = mkMeter('You'), helpCov = mkMeter('Helper');
   const lab = el('button', 'yb-ai-lab'); lab.type = 'button'; lab.setAttribute('role', 'status'); lab.setAttribute('aria-live', 'polite');
   st.append(meters, lab);
-  const ver = el('div', 'yb-ai-ver', 'v3 hands-free, one mic session'); /* shows which version a phone is running */
+  const ver = el('div', 'yb-ai-ver', 'v4 hands-free, echo-safe'); /* shows which version a phone is running */
   const juanNum = ($('phoneTxt') && $('phoneTxt').textContent.trim()) || '07562 847153';
   const dock = el('div', 'yb-ai-dock');
   const waBtn = el('a', 'wa', 'Send to Juan on WhatsApp'); waBtn.target = '_blank'; waBtn.rel = 'noopener';
@@ -153,7 +153,7 @@
   const SPEAK_URL = API_URL.replace(/\/chat$/, '/speak');
   let cloneOk = true, audio = null, speakId = 0;
   let audioDone = null;
-  let helperTalking = 0, usingEl = false;
+  let helperTalking = 0, usingEl = false, lastHelper = '', helperEndedAt = 0;
   /* Phones (iPhone especially) only allow audio that is started during a tap. We start one shared
      audio element silently on the tap, then reuse it when the voice arrives from the Worker. */
   const voiceEl = new Audio();
@@ -173,7 +173,9 @@
   /* force = speak even when the Voice toggle is off (used only for the opening greeting) */
   async function speak(text, force) {
     helperTalking++;
-    try { return await speakInner(text, force); } finally { helperTalking--; usingEl = false; }
+    lastHelper = String(text || ''); /* remembered so the helper's own voice, heard back by the mic, can be thrown away */
+    if (hf) stopRec(); /* the recogniser is fully switched off while the helper's voice plays */
+    try { return await speakInner(text, force); } finally { helperTalking--; usingEl = false; helperEndedAt = Date.now(); }
   }
   async function speakInner(text, force) {
     const on = () => speaking || force;
@@ -258,21 +260,43 @@
   /* ONE continuous recognition session for the whole conversation. It is started by the customer's tap
      (phones only allow that) and is never switched off between replies: while the helper is talking or
      thinking we simply ignore what it hears, and "listening" is just the gate opening again. */
+  /* Echo guard. The phone speaker can leak into the mic. Drop heard text that (a) is under 3 words and
+     arrives within 1.5 s of the helper finishing, or (b) has 4+ words, arrives within 3 s of it finishing and is a near
+     copy of the helper's last reply: a long unbroken run of the helper's own words (echo is verbatim,
+     whereas a customer answering a question only picks out a few of its words). */
+  const words = (t) => String(t).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+  function longestRun(a, b) { /* longest stretch of consecutive words that appears in both */
+    let best = 0, prev = new Array(b.length + 1).fill(0);
+    for (let i = 1; i <= a.length; i++) { const cur = new Array(b.length + 1).fill(0); for (let j = 1; j <= b.length; j++) if (a[i - 1] === b[j - 1]) { cur[j] = prev[j - 1] + 1; if (cur[j] > best) best = cur[j]; } prev = cur; }
+    return best;
+  }
+  function isEcho(heard) {
+    const hw = words(heard); if (!hw.length) return true;
+    const since = Date.now() - helperEndedAt;
+    if (since < 1500 && hw.length < 3) return true;
+    if (lastHelper && since < 3000 && hw.length >= 4) {
+      const lw = words(lastHelper), set = new Set(lw); let m = 0; hw.forEach((w) => { if (set.has(w)) m++; });
+      if (longestRun(hw, lw) / hw.length >= 0.8) return true; /* nearly all one unbroken piece of the helper's own sentence */
+      if (hw.length >= 8 && m / hw.length >= 0.75) return true; /* a long copy with a few words mis-heard */
+    }
+    return false;
+  }
   function pulseYou() { lastPulse = Date.now(); }
-  function beginRec() {
-    if (rec || !hf) return;
+  function beginRec(force) {
+    if (rec || !hf || (helperTalking > 0 && !force)) return; /* never listen while the helper is speaking */
     const r = new Rec(); rec = r; r.lang = 'en-GB'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = true;
     r.onstart = () => { recStarted = true; anyEvent = true; };
-    r.onaudiostart = () => { anyEvent = true; };
+    r.onaudiostart = () => { anyEvent = true; if (helperTalking > 0 && rec === r) stopRec(); }; /* started inside the tap for permission; the helper is still talking, so switch off again */
     r.onsoundstart = () => { soundSeen = true; anyEvent = true; pulseYou(); };
     r.onspeechstart = () => { soundSeen = true; anyEvent = true; pulseYou(); if (hfState === 'listening') lastActive = Date.now(); };
     r.onresult = (e) => {
       anyEvent = true; pulseYou();
       let fin = '';
       for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' ';
-      if (hfState !== 'listening' || Date.now() < acceptAfter) return; /* helper is talking or thinking: ignore what the mic hears */
-      lastActive = Date.now();
+      if (hfState !== 'listening' || helperTalking > 0 || Date.now() < acceptAfter) return; /* helper is talking or thinking: ignore what the mic hears */
       fin = fin.trim();
+      if (fin && isEcho(fin)) { window.__ybEcho = (window.__ybEcho || 0) + 1; return; } /* the helper hearing itself: drop it, keep listening */
+      lastActive = Date.now();
       if (fin && lastSent && fin.toLowerCase().startsWith(lastSent.toLowerCase()) && fin.length > lastSent.length) fin = fin.slice(lastSent.length).trim(); /* some Android versions repeat earlier text */
       if (!fin) return;
       lastSent = fin; setLabel('thinking'); submit(fin);
@@ -285,13 +309,22 @@
       if (rec === r) rec = null;
       if (r.__stop) return;
       if (r.__fatal) { endHF(r.__fatal); return; }
-      if (hf) setTimeout(beginRec, 250); /* the browser closed the session on its own: reopen it */
+      if (hf && helperTalking === 0) setTimeout(() => beginRec(), 250); /* the browser closed the session on its own: reopen it */
     };
-    try { r.start(); } catch (e) { rec = null; if (hf) setTimeout(beginRec, 400); }
+    try { r.start(); } catch (e) { rec = null; if (hf) setTimeout(() => beginRec(), 400); }
+  }
+  /* Wait for the helper's voice to really end, then 800 ms more, then open the mic again. */
+  async function listenAfterSpeech() {
+    for (;;) {
+      while (helperTalking > 0 && hf) await sleep(100);
+      await sleep(800);
+      if (!hf || helperTalking === 0) break;
+    }
+    if (hf) startListening();
   }
   function startListening() {
-    if (!hf || busy) return;
-    peak = 0; soundSeen = false; anyEvent = false; lastActive = Date.now(); acceptAfter = Date.now() + 500;
+    if (!hf || busy || helperTalking > 0) return;
+    peak = 0; soundSeen = false; anyEvent = false; lastActive = Date.now(); acceptAfter = Date.now() + 200;
     setLabel('listening'); mic.classList.add('on'); mic.textContent = 'Stop';
     beginRec(); /* normally already open; only reopens it if the browser closed it */
   }
@@ -309,7 +342,7 @@
     hf = true; micWaiting = true; st.classList.add('show'); setLabel('starting'); mic.classList.add('on'); mic.textContent = 'Stop';
     speaking = true; speakBtn.textContent = 'Voice: on'; speakBtn.setAttribute('aria-pressed', 'true');
     recStarted = false; anyEvent = false; lastSent = '';
-    beginRec(); /* straight inside the tap, before any waiting, so phones allow the microphone */
+    beginRec(true); /* straight inside the tap, before any waiting, so phones allow the microphone */
     const got = isMobile ? 'unsupported' : await openMicMeter();
     if (!hf) return;
     if (got === 'denied') { endHF('nomic'); return; }
@@ -322,8 +355,8 @@
     setLabel('speaking');
     await playGreeting();
     if (!hf) return;
-    micWaiting = false; await sleep(300);
-    startListening();
+    micWaiting = false;
+    await listenAfterSpeech();
   }
   /* Mic is a start/stop toggle. It also starts by itself when the chat is opened (see open below). */
   mic.addEventListener('click', () => { if (hf) endHF('off'); else if (!micWaiting) startHF(); });
@@ -383,8 +416,7 @@
     setLabel('speaking');
     const p = lastSpeech; lastSpeech = null;
     try { await p; } catch (e) {}
-    await sleep(350);
-    if (hf) startListening();
+    await listenAfterSpeech();
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(input.value); });
